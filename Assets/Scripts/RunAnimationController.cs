@@ -11,7 +11,7 @@ public class RunAnimationController : MonoBehaviour
     [SerializeField] private string runStateName = "MoveFWD_Normal_InPlace_SwordAndShield";
 
     [SerializeField] private float moveThreshold = 0.1f;
-    [SerializeField] private float crossFadeTime = 0.1f;
+    [SerializeField] private float crossFadeTime = 0.2f;
 
     private int currentStateHash;
 

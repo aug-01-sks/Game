@@ -10,12 +10,11 @@ public class PlayerAttackDamage : MonoBehaviour
     [SerializeField] private string attackStateName = "Attack01_SwordAndShiled";
     [SerializeField] private float attackDuration = 0.8f;
     [SerializeField] private float damageTime = 0.3f;
+    [SerializeField] private float damageActiveTime = 0.2f;
 
-    [Header("Damage")]
-    [SerializeField] private Transform attackPoint;
-    [SerializeField] private float attackRange = 1.5f;
-    [SerializeField] private int damage = 20;
-    [SerializeField] private LayerMask enemyLayer;
+    [Header("Weapon Hit Box")]
+    [SerializeField] private Collider weaponCollier;
+    [SerializeField] private WeaponHitBoxDamage weaponDamage;
 
     private bool isAttacking = false;
 
@@ -24,6 +23,10 @@ public class PlayerAttackDamage : MonoBehaviour
         if (animator == null)
         {
             animator = GetComponentInChildren<Animator>();
+        }
+        if (weaponCollier != null)
+        {
+            weaponCollier.enabled = false;
         }
     }
 
@@ -43,51 +46,22 @@ public class PlayerAttackDamage : MonoBehaviour
         {
             animator.Play(attackStateName, 0, 0f);
         }
+        if (weaponDamage != null)
+        {
+            weaponDamage.ResetHit();
+        }
 
         yield return new WaitForSeconds(damageTime);
-
-        DealDamage();
-
-        yield return new WaitForSeconds(attackDuration - damageTime);
-
-        isAttacking = false;
-    }
-
-    private void DealDamage()
-    {
-        Vector3 attackCenter = attackPoint != null
-            ? attackPoint.position
-            : transform.position + transform.forward;
-
-        Collider[] hitEnemies = Physics.OverlapSphere(
-            attackCenter,
-            attackRange,
-            enemyLayer
-        );
-
-        foreach (Collider collider in hitEnemies)
+        if (weaponCollier != null)
         {
-            Enemy enemy = collider.GetComponentInParent<Enemy>();
-
-            if (enemy != null)
-            {
-                enemy.TakeDamage(damage);
-            }
-          /*  HitReactionController1 hitReaction = enemy.GetComponentInParent<HitReactionController1>();
-            if (hitReaction != null)
-            {
-                hitReaction.TakeHit();
-            }*/
+            weaponCollier.enabled = true;
         }
-    }
-
-    private void OnDrawGizmosSelected()
-    {
-        Vector3 attackCenter = attackPoint != null
-            ? attackPoint.position
-            : transform.position + transform.forward;
-
-        Gizmos.color = Color.red;
-        Gizmos.DrawWireSphere(attackCenter, attackRange);
+        yield return new WaitForSeconds(damageActiveTime);
+        if (weaponCollier != null)
+        {
+            weaponCollier.enabled = false;
+        }
+        yield return new WaitForSeconds(attackDuration - damageTime - damageActiveTime);
+        isAttacking = false;
     }
 }
