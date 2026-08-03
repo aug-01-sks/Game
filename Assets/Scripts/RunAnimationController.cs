@@ -13,6 +13,9 @@ public class RunAnimationController : MonoBehaviour
     [SerializeField] private float moveThreshold = 0.1f;
     [SerializeField] private float crossFadeTime = 0.2f;
 
+    [SerializeField] private PlayerHealth playerHealth;
+    private bool wasAnimationLocked;
+
     private int currentStateHash;
 
     private void Start()
@@ -23,11 +26,26 @@ public class RunAnimationController : MonoBehaviour
         }
 
         PlayAnimation(idleStateName);
+        if (playerHealth == null)
+        {
+            playerHealth = GetComponent<PlayerHealth>();
+        }
     }
 
     private void Update()
     {
         if (animator == null) return;
+
+        if (playerHealth != null && (playerHealth.IsHit || playerHealth.IsDead))
+        {
+            wasAnimationLocked = true;
+            return;
+        }
+        if (wasAnimationLocked)
+        {
+            currentStateHash = 0;
+            wasAnimationLocked = false;
+        }
 
         float moveX = Input.GetAxisRaw("Horizontal");
         float moveZ = Input.GetAxisRaw("Vertical");

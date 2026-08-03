@@ -1,6 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
-using UnityEditor.SceneManagement;
+//using UnityEditor.SceneManagement;
 using UnityEngine;
 
 public class Enemy : MonoBehaviour
@@ -67,6 +67,11 @@ public class Enemy : MonoBehaviour
         if (isDead) return;
 
         isDead = true;
+        EnemyStateMachine stateMachine = GetComponent<EnemyStateMachine>();
+        if (stateMachine != null)
+        {
+            stateMachine.StopAI();
+        }
         controller.DieAnimator();
     }
 

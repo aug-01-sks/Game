@@ -30,9 +30,14 @@ public class HealthBar : MonoBehaviour
     private void LateUpdate()
     {
         if (!lookAtCamera) return;
+        if (mainCamera == null)
+        {
+            mainCamera = Camera.main;
+        }
         if (mainCamera == null) return;
 
-        transform.LookAt(transform.position + mainCamera.transform.forward);
+        //transform.LookAt(transform.position + mainCamera.transform.forward);
+        transform.rotation = Quaternion.LookRotation(mainCamera.transform.forward, Vector3.up);
     }
 
     public void SetMaxHealth(int maxHealth)

@@ -16,6 +16,8 @@ public class JumpAnimationController : MonoBehaviour
     [Header("Settings")]
     [SerializeField] private float crossFadeTime = 0.1f;
 
+    [SerializeField] private PlayerHealth playerHealth;
+
     private bool isGrounded = false;
     private bool hasPlayedIdleOnGround = false;
     private int currentStateHash;
@@ -26,10 +28,18 @@ public class JumpAnimationController : MonoBehaviour
         {
             animator = GetComponentInChildren<Animator>();
         }
+        if (playerHealth == null)
+        {
+            playerHealth = GetComponent<PlayerHealth>();
+        }
     }
 
     private void Update()
     {
+        if (playerHealth != null && (playerHealth.IsHit || playerHealth.IsDead))
+        {
+            return;
+        }
         if (animator == null) return;
 
         if (Input.GetKeyDown(KeyCode.Space) && isGrounded)
@@ -68,6 +78,12 @@ public class JumpAnimationController : MonoBehaviour
     private void SetGrounded()
     {
         isGrounded = true;
+
+        if (playerHealth != null && (playerHealth.IsHit || playerHealth.IsDead))
+        {
+            hasPlayedIdleOnGround = false;
+            return;
+        }
 
         if (!hasPlayedIdleOnGround)
         {
