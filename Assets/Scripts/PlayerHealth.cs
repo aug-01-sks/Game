@@ -1,7 +1,10 @@
+using System;
 using UnityEngine;
 
 public class PlayerHealth : MonoBehaviour
 {
+    public event Action Died;
+
     [Header("Health")]
     [SerializeField] private int maxHealth = 100;
     [SerializeField] private HealthBar healthBar;
@@ -71,5 +74,6 @@ public class PlayerHealth : MonoBehaviour
             animationController.PlayDeath();
         }
         Debug.Log("玩家死亡");
+        Died?.Invoke();
     }
 }

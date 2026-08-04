@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 
 [DisallowMultipleComponent]
@@ -5,6 +6,8 @@ using UnityEngine;
 
 public class Enemy : MonoBehaviour
 {
+    public event Action Died;
+
     [Header("Health")]
     [SerializeField] private int maxHealth = 100;
     [SerializeField] private HealthBar healthBar;
@@ -128,5 +131,7 @@ public class Enemy : MonoBehaviour
         {
             animationController.PlayDeath();
         }
+
+        Died?.Invoke();
     }
 }
