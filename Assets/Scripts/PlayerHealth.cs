@@ -1,5 +1,3 @@
-using System.Collections;
-using System.Collections.Generic;
 using UnityEngine;
 
 public class PlayerHealth : MonoBehaviour
@@ -8,21 +6,28 @@ public class PlayerHealth : MonoBehaviour
     [SerializeField] private int maxHealth = 100;
     [SerializeField] private HealthBar healthBar;
 
-    [Header("Hit Animation")]
-    [SerializeField] private Animator animator;
-    [SerializeField] private string hitStateName = "GetHit01_SwordAndShield";
-    [SerializeField] private float hitDuration = 0.6f;
+    [Header("Actions")]
+    [SerializeField] private CharacterAnimationController animationController;
+    [SerializeField] private PlayerAttackDamage playerAttack;
 
     private int currentHealth;
 
-    public bool IsHit { get; private set; }
+    public bool IsHit => animationController != null && animationController.IsPlayingHit;
     public bool IsDead { get; private set; }
     private void Awake()
     {
         currentHealth = maxHealth;
-        if (animator == null)
+        if (animationController == null)
         {
-            animator = GetComponentInChildren<Animator>();
+            animationController = GetComponent<CharacterAnimationController>();
+        }
+        if (animationController == null)
+        {
+            animationController = gameObject.AddComponent<CharacterAnimationController>();
+        }
+        if (playerAttack == null)
+        {
+            playerAttack = GetComponent<PlayerAttackDamage>();
         }
     }
 
@@ -43,28 +48,28 @@ public class PlayerHealth : MonoBehaviour
         {
             healthBar.SetHealth(currentHealth);
         }
+        if (playerAttack != null)
+        {
+            playerAttack.CancelAttack();
+        }
         Debug.Log($"玩家受到 {damage} 点伤害，剩余生命：{currentHealth}");
         if (currentHealth <= 0)
         {
             Die();
             return;
         }
-        StartCoroutine(PlayHitAnimation());
-    }
-
-    private IEnumerator PlayHitAnimation()
-    {
-        IsHit = true;
-        if (animator != null)
+        if (animationController != null)
         {
-            animator.CrossFade(hitStateName, 0.05f, 0, 0f);
+            animationController.TryPlayHit();
         }
-        yield return new WaitForSeconds(hitDuration);
-        IsHit = false;
     }
     private void Die()
     {
         IsDead = true;
+        if (animationController != null)
+        {
+            animationController.PlayDeath();
+        }
         Debug.Log("玩家死亡");
     }
 }

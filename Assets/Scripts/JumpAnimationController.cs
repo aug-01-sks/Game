@@ -1,52 +1,33 @@
-using System.Collections;
-using System.Collections.Generic;
 using UnityEngine;
 
 public class JumpAnimationController : MonoBehaviour
 {
-    [SerializeField] private Animator animator;
-
-    [Header("Animation State Names")]
-    [SerializeField] private string idleStateName = "Idle_Battle_SwordAndShield";
-    [SerializeField] private string jumpStateName = "JumpFull_Normal_RM_SwordAndShield";
+    [SerializeField] private CharacterAnimationController animationController;
 
     [Header("Ground Check")]
     [SerializeField] private string groundTag = "Ground";
 
-    [Header("Settings")]
-    [SerializeField] private float crossFadeTime = 0.1f;
+    private bool isGrounded;
 
-    [SerializeField] private PlayerHealth playerHealth;
-
-    private bool isGrounded = false;
-    private bool hasPlayedIdleOnGround = false;
-    private int currentStateHash;
-
-    private void Start()
+    private void Awake()
     {
-        if (animator == null)
+        if (animationController == null)
         {
-            animator = GetComponentInChildren<Animator>();
+            animationController = GetComponent<CharacterAnimationController>();
         }
-        if (playerHealth == null)
+
+        if (animationController == null)
         {
-            playerHealth = GetComponent<PlayerHealth>();
+            animationController = gameObject.AddComponent<CharacterAnimationController>();
         }
     }
 
     private void Update()
     {
-        if (playerHealth != null && (playerHealth.IsHit || playerHealth.IsDead))
-        {
-            return;
-        }
-        if (animator == null) return;
-
         if (Input.GetKeyDown(KeyCode.Space) && isGrounded)
         {
             isGrounded = false;
-            hasPlayedIdleOnGround = false;
-            PlayAnimation(jumpStateName);
+            animationController.TryPlayJump();
         }
     }
 
@@ -71,34 +52,11 @@ public class JumpAnimationController : MonoBehaviour
         if (collision.gameObject.CompareTag(groundTag))
         {
             isGrounded = false;
-            hasPlayedIdleOnGround = false;
         }
     }
 
     private void SetGrounded()
     {
         isGrounded = true;
-
-        if (playerHealth != null && (playerHealth.IsHit || playerHealth.IsDead))
-        {
-            hasPlayedIdleOnGround = false;
-            return;
-        }
-
-        if (!hasPlayedIdleOnGround)
-        {
-            PlayAnimation(idleStateName);
-            hasPlayedIdleOnGround = true;
-        }
-    }
-
-    private void PlayAnimation(string stateName)
-    {
-        int stateHash = Animator.StringToHash(stateName);
-
-        if (currentStateHash == stateHash) return;
-
-        animator.CrossFade(stateName, crossFadeTime);
-        currentStateHash = stateHash;
     }
 }

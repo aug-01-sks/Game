@@ -1,13 +1,11 @@
 using System.Collections;
-using System.Collections.Generic;
 using UnityEngine;
 
 public class PlayerAttackDamage : MonoBehaviour
 {
-    [SerializeField] private Animator animator;
+    [SerializeField] private CharacterAnimationController animationController;
 
     [Header("Animation")]
-    [SerializeField] private string attackStateName = "Attack01_SwordAndShiled";
     [SerializeField] private float attackDuration = 0.8f;
     [SerializeField] private float damageTime = 0.3f;
     [SerializeField] private float damageActiveTime = 0.2f;
@@ -16,13 +14,17 @@ public class PlayerAttackDamage : MonoBehaviour
     [SerializeField] private Collider weaponCollier;
     [SerializeField] private WeaponHitBoxDamage weaponDamage;
 
-    private bool isAttacking = false;
+    private bool isAttacking;
 
-    private void Start()
+    private void Awake()
     {
-        if (animator == null)
+        if (animationController == null)
         {
-            animator = GetComponentInChildren<Animator>();
+            animationController = GetComponent<CharacterAnimationController>();
+        }
+        if (animationController == null)
+        {
+            animationController = gameObject.AddComponent<CharacterAnimationController>();
         }
         if (weaponCollier != null)
         {
@@ -40,12 +42,13 @@ public class PlayerAttackDamage : MonoBehaviour
 
     private IEnumerator Attack()
     {
+        if (animationController == null || !animationController.TryPlayAttack())
+        {
+            yield break;
+        }
+
         isAttacking = true;
 
-        if (animator != null)
-        {
-            animator.Play(attackStateName, 0, 0f);
-        }
         if (weaponDamage != null)
         {
             weaponDamage.ResetHit();
@@ -61,7 +64,19 @@ public class PlayerAttackDamage : MonoBehaviour
         {
             weaponCollier.enabled = false;
         }
-        yield return new WaitForSeconds(attackDuration - damageTime - damageActiveTime);
+        yield return new WaitForSeconds(
+            Mathf.Max(0f, attackDuration - damageTime - damageActiveTime));
         isAttacking = false;
+    }
+
+    public void CancelAttack()
+    {
+        StopAllCoroutines();
+        isAttacking = false;
+
+        if (weaponCollier != null)
+        {
+            weaponCollier.enabled = false;
+        }
     }
 }

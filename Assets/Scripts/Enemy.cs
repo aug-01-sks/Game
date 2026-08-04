@@ -1,78 +1,132 @@
-using System.Collections;
-using System.Collections.Generic;
-//using UnityEditor.SceneManagement;
 using UnityEngine;
+
+[DisallowMultipleComponent]
+[RequireComponent(typeof(EnemyAnimationController))]
 
 public class Enemy : MonoBehaviour
 {
+    [Header("Health")]
     [SerializeField] private int maxHealth = 100;
-    
-    [Header("Settings")]
-    [SerializeField] private float crossFadeTime = 0.1f;
-    [SerializeField] private bool disableColliderOnDeath = true;
     [SerializeField] private HealthBar healthBar;
 
+    [Header("Death")]
+    [SerializeField]
+    private bool disableColliderOnDeath = true;
+
+    [Header("References")]
+    [SerializeField]
+    private EnemyAnimationController animationController;
+
     private int currentHealth;
-    private HitReactionController1 controller;
-    private bool isDead = false;
+    private bool isDead;
+
+    private EnemyStateMachine stateMachine;
+    private Collider enemyCollider;
+    private Rigidbody enemyRigidbody;
+
+    private void Awake()
+    {
+        if (animationController == null)
+        {
+            animationController =
+                GetComponent<EnemyAnimationController>();
+        }
+
+        stateMachine = GetComponent<EnemyStateMachine>();
+        enemyCollider = GetComponent<Collider>();
+        enemyRigidbody = GetComponent<Rigidbody>();
+
+        if (animationController == null)
+        {
+            Debug.LogError(
+                name + " 缺少 EnemyAnimationController。",
+                this);
+        }
+    }
 
     private void Start()
     {
         currentHealth = maxHealth;
-        controller = gameObject.AddComponent<HitReactionController1>();
+
         if (healthBar != null)
         {
             healthBar.SetMaxHealth(maxHealth);
+            healthBar.SetHealth(currentHealth);
         }
     }
 
-    /// <summary>
-    /// 被打
-    /// </summary>
-    /// <param name="damage"></param>
     public void TakeDamage(int damage)
     {
-        if (isDead) return;
+        if (isDead || damage <= 0)
+            return;
 
         currentHealth -= damage;
-        currentHealth = Mathf.Clamp(currentHealth, 0, maxHealth);
+        currentHealth =
+            Mathf.Clamp(currentHealth, 0, maxHealth);
 
         if (healthBar != null)
         {
             healthBar.SetHealth(currentHealth);
         }
 
-        Debug.Log(gameObject.name + " took damage: " + damage + ", current health: " + currentHealth);
+        Debug.Log(
+            name +
+            " took damage: " +
+            damage +
+            ", current health: " +
+            currentHealth);
 
         if (currentHealth <= 0)
         {
-            currentHealth = 0;
-            if (healthBar != null)
-            {
-                healthBar.SetHealth(currentHealth);
-            }
             Die();
             return;
         }
 
-        controller.TakeHit();
+        // 受击时取消正在执行的攻击伤害
+        if (stateMachine != null)
+        {
+            stateMachine.CancelAttack();
+        }
+
+        // 直接向唯一的敌人动画脚本发送请求
+        if (animationController != null)
+        {
+            animationController.TryPlayHit();
+        }
     }
 
-
-    /// <summary>
-    /// 死掉
-    /// </summary>
     private void Die()
     {
-        if (isDead) return;
+        if (isDead)
+            return;
 
         isDead = true;
-        EnemyStateMachine stateMachine = GetComponent<EnemyStateMachine>();
+        currentHealth = 0;
+
+        if (healthBar != null)
+        {
+            healthBar.SetHealth(0);
+        }
+
         if (stateMachine != null)
         {
             stateMachine.StopAI();
         }
-        controller.DieAnimator();
-    }
 
+        if (disableColliderOnDeath &&
+            enemyCollider != null)
+        {
+            enemyCollider.enabled = false;
+        }
+
+        if (enemyRigidbody != null)
+        {
+            enemyRigidbody.useGravity = false;
+        }
+
+        if (animationController != null)
+        {
+            animationController.PlayDeath();
+        }
+    }
 }

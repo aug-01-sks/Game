@@ -1,5 +1,4 @@
 using System.Collections;
-using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.AI;
 
@@ -15,7 +14,7 @@ public class EnemyStateMachine : MonoBehaviour
     [Header("References")]
     [SerializeField] private Transform player;
     [SerializeField] private NavMeshAgent agent;
-    [SerializeField] private Animator animator;
+    [SerializeField] private EnemyAnimationController animationController;
 
     [Header("Movement Range")]
     [SerializeField] private float patrolRadius = 8f;
@@ -30,11 +29,6 @@ public class EnemyStateMachine : MonoBehaviour
     [SerializeField] private float attackInterval = 1.2f;
     [SerializeField] private float damageDelay = 0.3f;
 
-    [Header("Attack")]
-    [SerializeField] private string idleAnimation = "Idle_Battle_SwordAndShield";
-    [SerializeField] private string runAnimation = "MoveFWD_Normal_InPlace_SwordAndShield";
-    [SerializeField] private string attackAnimation = "Attack01_SwordAndShiled";
-
     [SerializeField] private PlayerHealth playerHealth;
 
     private State currentState;
@@ -46,8 +40,17 @@ public class EnemyStateMachine : MonoBehaviour
         if (agent == null)
             agent = GetComponent<NavMeshAgent>();
 
-        if (animator == null)
-            animator = GetComponentInChildren<Animator>();
+        if (animationController == null)
+        {
+            animationController = GetComponent<EnemyAnimationController>();
+        }
+
+        if (animationController == null)
+        {
+            Debug.LogError(name + " 缺少 EnemyAnimationController。", this);
+            enabled = false;
+            return;
+        }
 
         homePosition = transform.position;
         ChangeState(State.Patrol);
@@ -102,7 +105,7 @@ public class EnemyStateMachine : MonoBehaviour
 
         if (agent.remainingDistance <= agent.stoppingDistance + 0.1f)
         {
-            PlayAnimation(idleAnimation);
+            animationController.SetLocomotion(false);
             patrolTimer += Time.deltaTime;
 
             if (patrolTimer >= patrolWaitTime)
@@ -166,18 +169,18 @@ public class EnemyStateMachine : MonoBehaviour
 
             case State.Chase:
                 agent.isStopped = false;
-                PlayAnimation(runAnimation);
+                animationController.SetLocomotion(true);
                 break;
 
             case State.Attack:
                 agent.isStopped = true;
-                PlayAnimation(idleAnimation);
+                animationController.SetLocomotion(false);
                 break;
 
             case State.Return:
                 agent.isStopped = false;
                 agent.SetDestination(homePosition);
-                PlayAnimation(runAnimation);
+                animationController.SetLocomotion(true);
                 break;
         }
     }
@@ -188,13 +191,17 @@ public class EnemyStateMachine : MonoBehaviour
         if (NavMesh.SamplePosition(randomPosition, out NavMeshHit hit, patrolRadius, NavMesh.AllAreas))
         {
             agent.SetDestination(hit.position);
-            PlayAnimation(runAnimation);
+            animationController.SetLocomotion(true);
         }
     }
     private IEnumerator AttackRoutine()
     {
+        if (animationController == null || !animationController.TryPlayAttack())
+        {
+            yield break;
+        }
+
         isAttacking = true;
-        PlayAnimation(attackAnimation);
         yield return new WaitForSeconds(damageDelay);
         if (currentState == State.Attack && Vector3.Distance(transform.position, player.position) <= attackRange + 0.5f)
         {
@@ -206,7 +213,7 @@ public class EnemyStateMachine : MonoBehaviour
         }
         yield return new WaitForSeconds(Mathf.Max(0f, attackInterval - damageDelay));
         if (currentState == State.Attack)
-            PlayAnimation(idleAnimation);
+            animationController.SetLocomotion(false);
         isAttacking = false;
     }
     private void RotateTowardsPlayer()
@@ -217,11 +224,6 @@ public class EnemyStateMachine : MonoBehaviour
         {
             transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(direction), 10f * Time.deltaTime);
         }
-    }
-    private void PlayAnimation(string stateName)
-    {
-        if (animator != null)
-            animator.CrossFade(stateName, 0.1f);
     }
     private void OnDrawGizmosSelected()
     {
@@ -240,13 +242,18 @@ public class EnemyStateMachine : MonoBehaviour
     }
     public void StopAI()
     {
-        StopAllCoroutines();
-        isAttacking = false;
+        CancelAttack();
         if (agent != null && agent.isOnNavMesh)
         {
             agent.isStopped = true;
             agent.ResetPath();
         }
         enabled = false;
+    }
+
+    public void CancelAttack()
+    {
+        StopAllCoroutines();
+        isAttacking = false;
     }
 }
