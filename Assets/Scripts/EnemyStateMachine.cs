@@ -35,6 +35,7 @@ public class EnemyStateMachine : MonoBehaviour
     private Vector3 homePosition;
     private float patrolTimer;
     private bool isAttacking;
+
     private void Start()
     {
         if (agent == null)
@@ -59,6 +60,7 @@ public class EnemyStateMachine : MonoBehaviour
             playerHealth = player.GetComponent<PlayerHealth>();
         }
     }
+
     private void Update()
     {
         if (player == null || agent == null)
@@ -92,6 +94,7 @@ public class EnemyStateMachine : MonoBehaviour
                 break;
         }
     }
+
     private void UpdatePatrol(float playerHomeDistance)
     {
         if (playerHomeDistance <= detectionRange)
@@ -115,6 +118,7 @@ public class EnemyStateMachine : MonoBehaviour
             }
         }
     }
+
     private void UpdateChase(float playerDistance, float homeDistance)
     {
         if (homeDistance >= maxChaseDistance ||
@@ -132,6 +136,7 @@ public class EnemyStateMachine : MonoBehaviour
 
         agent.SetDestination(player.position);
     }
+
     private void UpdateAttack(float playerDistance, float homeDistance)
     {
         if (homeDistance >= maxChaseDistance || playerDistance >= loseTargetRange)
@@ -148,6 +153,7 @@ public class EnemyStateMachine : MonoBehaviour
         if (!isAttacking)
             StartCoroutine(AttackRoutine());
     }
+
     private void UpdateReturn()
     {
         if (agent.pathPending)
@@ -157,6 +163,7 @@ public class EnemyStateMachine : MonoBehaviour
             ChangeState(State.Patrol);
         }
     }
+
     private void ChangeState(State newState)
     {
         currentState = newState;
@@ -184,6 +191,7 @@ public class EnemyStateMachine : MonoBehaviour
                 break;
         }
     }
+
     private void SetRandomPatrolPoint()
     {
         Vector2 randomCircle = Random.insideUnitCircle * patrolRadius;
@@ -194,6 +202,7 @@ public class EnemyStateMachine : MonoBehaviour
             animationController.SetLocomotion(true);
         }
     }
+
     private IEnumerator AttackRoutine()
     {
         if (animationController == null || !animationController.TryPlayAttack())
@@ -216,6 +225,7 @@ public class EnemyStateMachine : MonoBehaviour
             animationController.SetLocomotion(false);
         isAttacking = false;
     }
+
     private void RotateTowardsPlayer()
     {
         Vector3 direction = player.position - transform.position;
@@ -225,6 +235,7 @@ public class EnemyStateMachine : MonoBehaviour
             transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(direction), 10f * Time.deltaTime);
         }
     }
+
     private void OnDrawGizmosSelected()
     {
         Vector3 center = Application.isPlaying ? homePosition : transform.position;
@@ -240,6 +251,37 @@ public class EnemyStateMachine : MonoBehaviour
         Gizmos.color = Color.cyan;
         Gizmos.DrawWireSphere(center, maxChaseDistance);
     }
+
+    public void RestorePose(Vector3 position, Quaternion rotation)
+    {
+        CancelAttack();
+        if (agent == null)
+        {
+            agent = GetComponent<NavMeshAgent>();
+        }
+
+        if (agent != null && agent.isOnNavMesh)
+        {
+            agent.ResetPath();
+            agent.Warp(position);
+            agent.isStopped = false;
+        }
+
+        else
+        {
+            transform.position = position;
+        }
+        transform.rotation = rotation;
+        homePosition = position;
+        patrolTimer = 0f;
+        isAttacking  = false;
+        currentState = State.Patrol;
+        if (animationController != null)
+        {
+            animationController.SetLocomotion(false);
+        }
+    }
+
     public void StopAI()
     {
         CancelAttack();

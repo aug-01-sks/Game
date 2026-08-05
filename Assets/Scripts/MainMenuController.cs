@@ -24,22 +24,36 @@ public class MainMenuController : MonoBehaviour
 
     private void Awake()
     {
+        Time.timeScale = 1f;
+        Cursor.lockState = CursorLockMode.None;
+        Cursor.visible = true;
         BuildInterface();
     }
 
     public void StartGame()
     {
+        GameSaveSystem.CancelContinue();
+        GameSaveSystem.DeleteSave();
+        Time.timeScale = 1f;
+        SceneManager.LoadScene(GameSceneNames.Battle);
+    }
+
+    public void ContinueGame()
+    {
+        if (!GameSaveSystem.HasSave())
+            return;
+        GameSaveSystem.RequestContinue();
         Time.timeScale = 1f;
         SceneManager.LoadScene(GameSceneNames.Battle);
     }
 
     public void ExitGame()
     {
-#if UNITY_EDITOR
-        UnityEditor.EditorApplication.isPlaying = false;
-#elif UNITY_STANDALONE_WIN
-        Application.Quit();
-#endif
+        #if UNITY_EDITOR
+                UnityEditor.EditorApplication.isPlaying = false;
+        #elif UNITY_STANDALONE_WIN
+                Application.Quit();
+        #endif
     }
 
     private void BuildInterface()
@@ -67,7 +81,7 @@ public class MainMenuController : MonoBehaviour
         Text title = RuntimeUiFactory.CreateText(
             "Title",
             background.transform,
-            "RPG BATTLE",
+            "RPG 战斗",
             64,
             FontStyle.Bold,
             Color.white);
@@ -79,7 +93,7 @@ public class MainMenuController : MonoBehaviour
         Text subtitle = RuntimeUiFactory.CreateText(
             "Subtitle",
             background.transform,
-            "ENTER THE ARENA",
+            "进入游戏",
             22,
             FontStyle.Normal,
             new Color(0.55f, 0.82f, 0.95f));
@@ -91,15 +105,23 @@ public class MainMenuController : MonoBehaviour
         Button startButton = RuntimeUiFactory.CreateButton(
             "StartGameButton",
             background.transform,
-            "START GAME",
-            new Vector2(0f, 10f));
+            "开始游戏",
+            new Vector2(0f, 55f));
         startButton.onClick.AddListener(StartGame);
+
+        Button continueButton = RuntimeUiFactory.CreateButton(
+            "ContinueButton",
+            background.transform,
+            "继续",
+            new Vector2(0f, -35f));
+        continueButton.interactable = GameSaveSystem.HasSave();
+        continueButton.onClick.AddListener(ContinueGame);
 
         Button exitButton = RuntimeUiFactory.CreateButton(
             "ExitButton",
             background.transform,
-            "EXIT",
-            new Vector2(0f, -85f));
+            "退出游戏",
+            new Vector2(0f, -125f));
         exitButton.onClick.AddListener(ExitGame);
     }
 }

@@ -14,6 +14,8 @@ public class PlayerHealth : MonoBehaviour
     [SerializeField] private PlayerAttackDamage playerAttack;
 
     private int currentHealth;
+    public int CurrentHealth => currentHealth;
+    public int MaxHealth => maxHealth;
 
     public bool IsHit => animationController != null && animationController.IsPlayingHit;
     public bool IsDead { get; private set; }
@@ -66,6 +68,18 @@ public class PlayerHealth : MonoBehaviour
             animationController.TryPlayHit();
         }
     }
+
+    public void  RestoreHealth(int health)
+    {
+        IsDead = false;
+        currentHealth = Mathf.Clamp(health, 1, maxHealth);
+        if (healthBar != null)
+        {
+            healthBar.SetMaxHealth(maxHealth);
+            healthBar.SetHealth(currentHealth);
+        }
+    }
+
     private void Die()
     {
         IsDead = true;

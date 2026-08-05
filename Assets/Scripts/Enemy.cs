@@ -27,6 +27,10 @@ public class Enemy : MonoBehaviour
     private Collider enemyCollider;
     private Rigidbody enemyRigidbody;
 
+    public int CurrentHealth => currentHealth;
+    public int MaxHealth => maxHealth;
+    public bool IsDead => isDead;
+
     private void Awake()
     {
         if (animationController == null)
@@ -95,6 +99,17 @@ public class Enemy : MonoBehaviour
         if (animationController != null)
         {
             animationController.TryPlayHit();
+        }
+    }
+
+    public void RestoreHealth(int health)
+    {
+        isDead = false;
+        currentHealth = Mathf.Clamp(health, 1, maxHealth);
+        if (healthBar != null)
+        {
+            healthBar.SetMaxHealth(maxHealth);
+            healthBar.SetHealth(currentHealth);
         }
     }
 
