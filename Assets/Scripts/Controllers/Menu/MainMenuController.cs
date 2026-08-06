@@ -1,84 +1,105 @@
+using System;
+using Rpg.Contracts;
 using Rpg.Models;
-using Rpg.Services;
-using UnityEngine;
 
-/// <summary>
-/// 主菜单 Controller：处理菜单意图，不负责创建 UI。
-/// </summary>
-public class MainMenuController : MonoBehaviour
+namespace Rpg.Controllers.Main
 {
-    private MainMenuView view;
-    private GameSaveService saveService;
-    private SceneService sceneService;
-    private GameSessionModel session;
-    private bool initialized;
-
-    public void Initialize(
-        MainMenuView menuView,
-        GameSaveService gameSaveService,
-        SceneService gameSceneService,
-        GameSessionModel gameSession = null)
+    /// <summary>Pure C# coordinator for Main menu use cases.</summary>
+    public sealed class MainMenuController : IDisposable
     {
-        if (initialized)
+        private readonly IMainMenuView view;
+        private readonly ISaveAvailabilityPort save;
+        private readonly ISceneService scenes;
+        private readonly ITimeService time;
+        private readonly ICursorService cursor;
+        private readonly IApplicationService application;
+        private readonly GameSessionModel session;
+        private bool disposed;
+
+        public MainMenuController(
+            IMainMenuView view,
+            ISaveAvailabilityPort save,
+            ISceneService scenes,
+            ITimeService time,
+            ICursorService cursor,
+            IApplicationService application,
+            GameSessionModel session)
         {
-            return;
+            this.view = view ?? throw new ArgumentNullException(nameof(view));
+            this.save = save ?? throw new ArgumentNullException(nameof(save));
+            this.scenes = scenes ?? throw new ArgumentNullException(nameof(scenes));
+            this.time = time ?? throw new ArgumentNullException(nameof(time));
+            this.cursor = cursor ?? throw new ArgumentNullException(nameof(cursor));
+            this.application = application ?? throw new ArgumentNullException(nameof(application));
+            this.session = session ?? throw new ArgumentNullException(nameof(session));
+
+            view.StartRequested += StartGame;
+            view.ContinueRequested += ContinueGame;
+            view.ExitRequested += ExitGame;
         }
 
-        view = menuView;
-        saveService = gameSaveService;
-        sceneService = gameSceneService;
-        session = gameSession ?? LegacyGameSession.Current;
-
-        view.StartRequested += StartGame;
-        view.ContinueRequested += ContinueGame;
-        view.ExitRequested += ExitGame;
-        view.SetContinueAvailable(saveService.HasSave());
-
-        Time.timeScale = 1f;
-        Cursor.lockState = CursorLockMode.None;
-        Cursor.visible = true;
-        initialized = true;
-    }
-
-    private void OnDestroy()
-    {
-        if (!initialized || view == null)
+        public void Start()
         {
-            return;
+            if (disposed)
+            {
+                return;
+            }
+
+            view.SetContinueAvailable(save.HasSave());
+            time.Resume();
+            cursor.SetMenu();
         }
 
-        view.StartRequested -= StartGame;
-        view.ContinueRequested -= ContinueGame;
-        view.ExitRequested -= ExitGame;
-    }
-
-    public void StartGame()
-    {
-        session.RequestNewGame();
-        saveService.DeleteSave();
-        Time.timeScale = 1f;
-        sceneService.LoadBattle();
-    }
-
-    public void ContinueGame()
-    {
-        if (!saveService.HasSave())
+        private void StartGame()
         {
-            view.SetContinueAvailable(false);
-            return;
+            if (disposed)
+            {
+                return;
+            }
+
+            session.RequestNewGame();
+            save.TryDeleteSave();
+            time.Resume();
+            scenes.LoadBattle();
         }
 
-        session.RequestContinue();
-        Time.timeScale = 1f;
-        sceneService.LoadBattle();
-    }
+        private void ContinueGame()
+        {
+            if (disposed)
+            {
+                return;
+            }
 
-    public void ExitGame()
-    {
-#if UNITY_EDITOR
-        UnityEditor.EditorApplication.isPlaying = false;
-#else
-        Application.Quit();
-#endif
+            if (!save.HasSave())
+            {
+                view.SetContinueAvailable(false);
+                return;
+            }
+
+            session.RequestContinue();
+            time.Resume();
+            scenes.LoadBattle();
+        }
+
+        private void ExitGame()
+        {
+            if (!disposed)
+            {
+                application.Quit();
+            }
+        }
+
+        public void Dispose()
+        {
+            if (disposed)
+            {
+                return;
+            }
+
+            disposed = true;
+            view.StartRequested -= StartGame;
+            view.ContinueRequested -= ContinueGame;
+            view.ExitRequested -= ExitGame;
+        }
     }
 }

@@ -3,7 +3,7 @@ using UnityEngine.SceneManagement;
 
 namespace Rpg.Services
 {
-    public sealed class SceneService
+    public sealed class SceneService : ISceneService
     {
         public void LoadMainMenu()
         {

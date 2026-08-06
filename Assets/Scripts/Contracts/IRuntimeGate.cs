@@ -8,4 +8,14 @@ namespace Rpg.Contracts
     {
         bool IsOpen { get; }
     }
+
+    /// <summary>
+    /// Controller-owned policy side of the runtime gate. Bootstrap owns the concrete gate lifetime;
+    /// Controllers close it during Pause, Result and Dispose, and open it only after initialization/resume.
+    /// </summary>
+    public interface IRuntimeGateController : IRuntimeGate
+    {
+        void Open();
+        void Close();
+    }
 }

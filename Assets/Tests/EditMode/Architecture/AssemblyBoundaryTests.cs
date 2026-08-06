@@ -49,16 +49,19 @@ namespace Rpg.Tests.EditMode.Architecture
             Assert.That(errors, Is.Empty, string.Join(Environment.NewLine, errors));
         }
 
-        [Test]
-        public void ContractsAssembly_HasNoEngineReferencesAndContainsNoUnityApiTokens()
+        [TestCase("Rpg.Contracts", "Contracts")]
+        [TestCase("Rpg.Controllers", "Controllers")]
+        public void PureAssembly_HasNoEngineReferencesAndContainsNoUnityApiTokens(
+            string assemblyName,
+            string directoryName)
         {
             IReadOnlyDictionary<string, AssemblyDefinition> definitions = LoadRuntimeAssemblyDefinitions();
-            Assert.That(definitions.ContainsKey("Rpg.Contracts"), Is.True, "Rpg.Contracts.asmdef was not found.");
-            Assert.That(definitions["Rpg.Contracts"].NoEngineReferences, Is.True);
+            Assert.That(definitions.ContainsKey(assemblyName), Is.True, assemblyName + ".asmdef was not found.");
+            Assert.That(definitions[assemblyName].NoEngineReferences, Is.True);
 
-            string contractsPath = Path.Combine(projectRoot, "Assets", "Scripts", "Contracts");
+            string purePath = Path.Combine(projectRoot, "Assets", "Scripts", directoryName);
             string[] forbiddenTokens = { "UnityEngine", "UnityEditor", "MonoBehaviour" };
-            foreach (string sourcePath in Directory.GetFiles(contractsPath, "*.cs", SearchOption.AllDirectories))
+            foreach (string sourcePath in Directory.GetFiles(purePath, "*.cs", SearchOption.AllDirectories))
             {
                 string source = File.ReadAllText(sourcePath);
                 foreach (string token in forbiddenTokens)

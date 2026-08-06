@@ -14,13 +14,13 @@ namespace Rpg.Tests.EditMode.Architecture
             new Dictionary<long, ScriptBinding>
             {
                 [132547102] = Binding(
-                    "Assets/Scripts/Controllers/Enemy/Enemy.cs",
+                    "Assets/Scripts/Adapters/Compatibility/Enemy/Enemy.cs",
                     "f63d3aa3b120d4345bfd249218751e05",
                     "maxHealth: 200",
                     "healthBar: {fileID: 1104153763}",
                     "disableColliderOnDeath: 1"),
                 [132547105] = Binding(
-                    "Assets/Scripts/Controllers/Enemy/EnemyStateMachine.cs",
+                    "Assets/Scripts/Adapters/Compatibility/Enemy/EnemyStateMachine.cs",
                     "72a7504cf8b25c74094e4eebbaece3af",
                     "patrolRadius: 8",
                     "detectionRange: 10",
@@ -51,7 +51,7 @@ namespace Rpg.Tests.EditMode.Architecture
                     "damage: 20",
                     "m_Bits: 8"),
                 [1571742561] = Binding(
-                    "Assets/Scripts/Controllers/Player/PlayerController.cs",
+                    "Assets/Scripts/Adapters/Compatibility/Player/PlayerController.cs",
                     "77b6cd0b8791e214db115ee84cbba30e",
                     "_moveSpeed: 10",
                     "_jumpSpeed: 10",
@@ -59,13 +59,13 @@ namespace Rpg.Tests.EditMode.Architecture
                     "_acceleeration: 25",
                     "_deceleration: 30"),
                 [1571742569] = Binding(
-                    "Assets/Scripts/Controllers/Player/PlayerAttackDamage.cs",
+                    "Assets/Scripts/Adapters/Compatibility/Player/PlayerAttackDamage.cs",
                     "e74b54173c1050a4eaacc8d213baaf54",
                     "attackDuration: 0.8",
                     "damageTime: 0.1",
                     "damageActiveTime: 0.3"),
                 [1571742573] = Binding(
-                    "Assets/Scripts/Controllers/Player/PlayerHealth.cs",
+                    "Assets/Scripts/Adapters/Compatibility/Player/PlayerHealth.cs",
                     "4f29717e1aceb8a4b97d8ea65c92a9b2",
                     "maxHealth: 300",
                     "healthBar: {fileID: 1794384075}"),

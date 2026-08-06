@@ -1,8 +1,9 @@
 using System;
+using Rpg.Contracts;
 using UnityEngine;
 using UnityEngine.UI;
 
-public sealed class BattleResultView : MonoBehaviour
+public sealed class BattleResultView : MonoBehaviour, IBattleResultView
 {
     public event Action RetryRequested;
     public event Action MainMenuRequested;
@@ -16,11 +17,11 @@ public sealed class BattleResultView : MonoBehaviour
         SetVisible(false);
     }
 
-    public void Show(string title)
+    public void Show(BattleResult result)
     {
         if (titleText != null)
         {
-            titleText.text = title;
+            titleText.text = result == BattleResult.Victory ? "胜利" : "失败";
         }
 
         SetVisible(true);

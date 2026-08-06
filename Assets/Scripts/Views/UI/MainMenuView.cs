@@ -1,8 +1,9 @@
 using System;
+using Rpg.Contracts;
 using UnityEngine;
 using UnityEngine.UI;
 
-public sealed class MainMenuView : MonoBehaviour
+public sealed class MainMenuView : MonoBehaviour, IMainMenuView
 {
     public event Action StartRequested;
     public event Action ContinueRequested;

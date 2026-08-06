@@ -1,14 +1,15 @@
+using System.Collections;
 using Rpg.Contracts;
-using Rpg.Models;
-using Rpg.Services;
+using Rpg.Controllers.Battle;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-/// <summary>
-/// BattleScene 的组合入口。仅在这里搜索场景对象，其余 Controller 使用注入的引用。
-/// </summary>
+/// <summary>Battle scene-scope composition root.</summary>
 public sealed class BattleSceneBootstrap : MonoBehaviour
 {
+    private BattleGameFlowController controller;
+    private bool disposed;
+
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
     private static void RegisterSceneLoadedHandler()
     {
@@ -28,12 +29,14 @@ public sealed class BattleSceneBootstrap : MonoBehaviour
 
     private void Awake()
     {
+        ApplicationBootstrap application = ApplicationBootstrap.Ensure();
         PlayerHealth player = FindObjectOfType<PlayerHealth>();
         Enemy enemy = FindObjectOfType<Enemy>();
 
         if (player == null || enemy == null)
         {
             Debug.LogError("BattleSceneBootstrap 找不到 PlayerHealth 或 Enemy。", this);
+            application.RuntimeGate.Close();
             enabled = false;
             return;
         }
@@ -43,15 +46,42 @@ public sealed class BattleSceneBootstrap : MonoBehaviour
 
         PauseMenuView pauseView = gameObject.AddComponent<PauseMenuView>();
         BattleResultView resultView = gameObject.AddComponent<BattleResultView>();
-        BattleGameFlowController controller = gameObject.AddComponent<BattleGameFlowController>();
-
-        controller.Initialize(
-            player,
-            enemy,
+        BattlePauseInputAdapter pauseInput = gameObject.AddComponent<BattlePauseInputAdapter>();
+        controller = new BattleGameFlowController(
+            new PlayerBattleActorBridge(player),
+            new EnemyBattleActorBridge(enemy),
             pauseView,
             resultView,
-            new GameSaveService(),
-            new SceneService(),
-            LegacyGameSession.Current);
+            pauseInput,
+            application.SaveService,
+            application.SceneService,
+            application.TimeService,
+            application.CursorService,
+            application.ApplicationService,
+            application.RuntimeGate,
+            application.Session);
+    }
+
+    private IEnumerator Start()
+    {
+        yield return null;
+        controller?.Start();
+    }
+
+    private void OnDestroy()
+    {
+        DisposeScene();
+    }
+
+    private void DisposeScene()
+    {
+        if (disposed)
+        {
+            return;
+        }
+
+        disposed = true;
+        controller?.Dispose();
+        controller = null;
     }
 }

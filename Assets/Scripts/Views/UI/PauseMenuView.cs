@@ -1,8 +1,9 @@
 using System;
+using Rpg.Contracts;
 using UnityEngine;
 using UnityEngine.UI;
 
-public sealed class PauseMenuView : MonoBehaviour
+public sealed class PauseMenuView : MonoBehaviour, IBattlePauseView
 {
     public event Action ResumeRequested;
     public event Action SaveMainRequested;

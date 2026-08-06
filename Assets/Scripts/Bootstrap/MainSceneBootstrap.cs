@@ -1,19 +1,13 @@
 using Rpg.Contracts;
-using Rpg.Models;
-using Rpg.Services;
+using Rpg.Controllers.Main;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-/// <summary>
-/// Main 场景的组合入口，负责创建并连接 View、Controller 和 Service。
-/// </summary>
+/// <summary>Main scene-scope composition root.</summary>
 public sealed class MainSceneBootstrap : MonoBehaviour
 {
-    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    private static void ResetRuntimeSession()
-    {
-        LegacyGameSession.ResetRuntimeState();
-    }
+    private MainMenuController controller;
+    private bool disposed;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
     private static void RegisterSceneLoadedHandler()
@@ -34,12 +28,33 @@ public sealed class MainSceneBootstrap : MonoBehaviour
 
     private void Awake()
     {
+        ApplicationBootstrap application = ApplicationBootstrap.Ensure();
         MainMenuView view = gameObject.AddComponent<MainMenuView>();
-        MainMenuController controller = gameObject.AddComponent<MainMenuController>();
-        controller.Initialize(
+        controller = new MainMenuController(
             view,
-            new GameSaveService(),
-            new SceneService(),
-            LegacyGameSession.Current);
+            application.SaveService,
+            application.SceneService,
+            application.TimeService,
+            application.CursorService,
+            application.ApplicationService,
+            application.Session);
+        controller.Start();
+    }
+
+    private void OnDestroy()
+    {
+        DisposeScene();
+    }
+
+    private void DisposeScene()
+    {
+        if (disposed)
+        {
+            return;
+        }
+
+        disposed = true;
+        controller?.Dispose();
+        controller = null;
     }
 }

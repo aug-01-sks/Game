@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using Rpg.Contracts;
 using Rpg.Infrastructure.Persistence;
 using Rpg.Models;
 using UnityEngine;
@@ -76,7 +77,7 @@ namespace Rpg.Services
     /// <summary>
     /// 在 battle snapshot 与磁盘上的 v1 JSON 之间提供验证、映射和原子替换。
     /// </summary>
-    public sealed class GameSaveService
+    public sealed class GameSaveService : IBattleSavePort<BattleSnapshot, ActorHealthLimits>
     {
         public const int CurrentVersion = V1BattleSaveMapper.CurrentVersion;
         private const string SaveFileName = "battle-save.json";
@@ -181,7 +182,7 @@ namespace Rpg.Services
             return TryLoad(out _);
         }
 
-        public void DeleteSave()
+        public bool TryDeleteSave()
         {
             try
             {
@@ -189,11 +190,19 @@ namespace Rpg.Services
                 {
                     fileSystem.Delete(SavePath);
                 }
+
+                return true;
             }
             catch (Exception exception)
             {
                 log.Error("删除存档失败：" + exception.Message);
+                return false;
             }
+        }
+
+        public void DeleteSave()
+        {
+            TryDeleteSave();
         }
 
         private void TryDelete(string path)
