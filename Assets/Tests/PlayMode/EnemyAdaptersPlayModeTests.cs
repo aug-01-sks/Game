@@ -41,6 +41,7 @@ namespace Rpg.Tests.PlayMode
             Assert.That(adapter.TrySetDestination(position), Is.False);
             Assert.That(adapter.TrySetPatrolDestination(position, 8f), Is.False);
             Assert.That(adapter.TrySetStopped(true), Is.False);
+            Assert.That(adapter.TryPrepareWarp(position, rotation, out _), Is.False);
             Assert.That(adapter.TryWarp(position, rotation), Is.False);
             Assert.DoesNotThrow(adapter.EnterSafeState);
 

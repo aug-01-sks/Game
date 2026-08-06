@@ -136,6 +136,11 @@ namespace Rpg.Tests.EditMode.Controllers
             public bool TrySetPatrolDestination(EnemyPosition home, float radius) => true;
             public bool TrySetDestination(EnemyPosition destination) => true;
             public bool TrySetStopped(bool stopped) => true;
+            public bool TryPrepareWarp(EnemyPosition position, EnemyRotation rotation, out EnemyPosition preparedPosition)
+            {
+                preparedPosition = position;
+                return WarpResult;
+            }
             public bool TryWarp(EnemyPosition position, EnemyRotation rotation) => WarpResult;
             public void RotateTowards(EnemyPosition target, float deltaTime) { }
             public void EnterSafeState() => SafeStopCalls++;

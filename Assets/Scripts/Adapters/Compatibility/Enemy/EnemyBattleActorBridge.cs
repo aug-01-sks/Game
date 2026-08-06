@@ -1,64 +1,36 @@
 using System;
+using Rpg.Adapters.Battle;
 using Rpg.Contracts;
 using Rpg.Models;
-using UnityEngine;
 
+/// <summary>Temporary serialized-call-site bridge retained until the U7 compatibility cleanup.</summary>
 public sealed class EnemyBattleActorBridge : IBattleActorPort<ActorSnapshot>
 {
-    private readonly Enemy enemy;
+    private readonly EnemyBattleActorAdapter adapter;
 
     public EnemyBattleActorBridge(Enemy enemy)
     {
-        this.enemy = enemy != null ? enemy : throw new ArgumentNullException(nameof(enemy));
+        adapter = new EnemyBattleActorAdapter(
+            enemy != null ? enemy : throw new ArgumentNullException(nameof(enemy)),
+            enemy.GetComponent<EnemyStateMachine>());
     }
 
     public event Action Died
     {
-        add => enemy.Died += value;
-        remove => enemy.Died -= value;
+        add => adapter.Died += value;
+        remove => adapter.Died -= value;
     }
 
-    public bool IsDead => enemy.IsDead;
-    public int MaximumHealth => enemy.MaxHealth;
+    public bool IsDead => adapter.IsDead;
+    public int MaximumHealth => adapter.MaximumHealth;
+    public ActorSnapshot CaptureSnapshot() => adapter.CaptureSnapshot();
 
-    public ActorSnapshot CaptureSnapshot()
+    public bool TryPrepareRestore(
+        ActorSnapshot snapshot,
+        out IPreparedBattleActorRestore preparedRestore)
     {
-        Vector3 position = enemy.transform.position;
-        Quaternion rotation = enemy.transform.rotation;
-        return new ActorSnapshot(
-            new PoseSnapshot(
-                new VectorValue(position.x, position.y, position.z),
-                new RotationValue(rotation.x, rotation.y, rotation.z, rotation.w)),
-            enemy.CurrentHealth);
+        return adapter.TryPrepareRestore(snapshot, out preparedRestore);
     }
 
-    public bool TryRestore(ActorSnapshot snapshot)
-    {
-        if (snapshot == null || snapshot.Pose == null)
-        {
-            return false;
-        }
-
-        Vector3 position = new Vector3(
-            snapshot.Pose.Position.X,
-            snapshot.Pose.Position.Y,
-            snapshot.Pose.Position.Z);
-        Quaternion rotation = new Quaternion(
-            snapshot.Pose.Rotation.X,
-            snapshot.Pose.Rotation.Y,
-            snapshot.Pose.Rotation.Z,
-            snapshot.Pose.Rotation.W);
-
-        EnemyStateMachine stateMachine = enemy.GetComponent<EnemyStateMachine>();
-        return stateMachine != null && stateMachine.TryRestorePose(position, rotation, snapshot.Health);
-    }
-
-    public void PrepareDeathForFrozenTime()
-    {
-        Animator animator = enemy.GetComponentInChildren<Animator>();
-        if (animator != null)
-        {
-            animator.updateMode = AnimatorUpdateMode.UnscaledTime;
-        }
-    }
+    public void PrepareDeathForFrozenTime() => adapter.PrepareDeathForFrozenTime();
 }

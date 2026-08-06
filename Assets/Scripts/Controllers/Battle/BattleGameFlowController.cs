@@ -4,6 +4,32 @@ using Rpg.Models;
 
 namespace Rpg.Controllers.Battle
 {
+    public sealed class BattleFlowServices
+    {
+        public BattleFlowServices(
+            ISceneService scenes,
+            ITimeService time,
+            ICursorService cursor,
+            IApplicationService application,
+            IRuntimeGateController runtimeGate,
+            IBattleRestoreFinalizer restoreFinalizer)
+        {
+            Scenes = scenes ?? throw new ArgumentNullException(nameof(scenes));
+            Clock = time ?? throw new ArgumentNullException(nameof(time));
+            Pointer = cursor ?? throw new ArgumentNullException(nameof(cursor));
+            App = application ?? throw new ArgumentNullException(nameof(application));
+            Gate = runtimeGate ?? throw new ArgumentNullException(nameof(runtimeGate));
+            Restore = restoreFinalizer ?? throw new ArgumentNullException(nameof(restoreFinalizer));
+        }
+
+        public ISceneService Scenes { get; }
+        public ITimeService Clock { get; }
+        public ICursorService Pointer { get; }
+        public IApplicationService App { get; }
+        public IRuntimeGateController Gate { get; }
+        public IBattleRestoreFinalizer Restore { get; }
+    }
+
     /// <summary>Pure C# coordinator for battle flow, pause, save and result use cases.</summary>
     public sealed class BattleGameFlowController : IDisposable
     {
@@ -13,11 +39,7 @@ namespace Rpg.Controllers.Battle
         private readonly IBattleResultView resultView;
         private readonly IBattlePauseInput pauseIntentSource;
         private readonly IBattleSavePort<BattleSnapshot, ActorHealthLimits> save;
-        private readonly ISceneService scenes;
-        private readonly ITimeService time;
-        private readonly ICursorService cursor;
-        private readonly IApplicationService application;
-        private readonly IRuntimeGateController runtimeGate;
+        private readonly BattleFlowServices services;
         private readonly GameSessionModel session;
 
         private bool paused;
@@ -31,11 +53,7 @@ namespace Rpg.Controllers.Battle
             IBattleResultView resultView,
             IBattlePauseInput pauseIntentSource,
             IBattleSavePort<BattleSnapshot, ActorHealthLimits> save,
-            ISceneService scenes,
-            ITimeService time,
-            ICursorService cursor,
-            IApplicationService application,
-            IRuntimeGateController runtimeGate,
+            BattleFlowServices services,
             GameSessionModel session)
         {
             this.player = player ?? throw new ArgumentNullException(nameof(player));
@@ -44,11 +62,7 @@ namespace Rpg.Controllers.Battle
             this.resultView = resultView ?? throw new ArgumentNullException(nameof(resultView));
             this.pauseIntentSource = pauseIntentSource ?? throw new ArgumentNullException(nameof(pauseIntentSource));
             this.save = save ?? throw new ArgumentNullException(nameof(save));
-            this.scenes = scenes ?? throw new ArgumentNullException(nameof(scenes));
-            this.time = time ?? throw new ArgumentNullException(nameof(time));
-            this.cursor = cursor ?? throw new ArgumentNullException(nameof(cursor));
-            this.application = application ?? throw new ArgumentNullException(nameof(application));
-            this.runtimeGate = runtimeGate ?? throw new ArgumentNullException(nameof(runtimeGate));
+            this.services = services ?? throw new ArgumentNullException(nameof(services));
             this.session = session ?? throw new ArgumentNullException(nameof(session));
 
             player.Died += ShowDefeat;
@@ -70,21 +84,56 @@ namespace Rpg.Controllers.Battle
                 return;
             }
 
-            runtimeGate.Close();
+            services.Gate.Close();
             pauseView.SetVisible(false);
             resultView.SetVisible(false);
-            time.Resume();
-            cursor.SetGameplay();
+            services.Clock.Resume();
+            services.Pointer.SetGameplay();
 
-            if (session.ConsumeLoadMode() == BattleLoadMode.Continue &&
-                save.TryLoad(new ActorHealthLimits(player.MaximumHealth, enemy.MaximumHealth), out BattleSnapshot snapshot) &&
-                snapshot != null)
+            if (session.ConsumeLoadMode() == BattleLoadMode.Continue)
             {
-                player.TryRestore(snapshot.Player);
-                enemy.TryRestore(snapshot.Enemy);
+                if (!TryRestoreBattle())
+                {
+                    session.RequestNewGame();
+                    services.Scenes.LoadBattle();
+                    return;
+                }
             }
 
-            runtimeGate.Open();
+            services.Gate.Open();
+        }
+
+        private bool TryRestoreBattle()
+        {
+            try
+            {
+                if (!save.TryLoad(
+                        new ActorHealthLimits(player.MaximumHealth, enemy.MaximumHealth),
+                        out BattleSnapshot snapshot) ||
+                    snapshot == null)
+                {
+                    return false;
+                }
+
+                bool playerPrepared = player.TryPrepareRestore(
+                    snapshot.Player,
+                    out IPreparedBattleActorRestore playerRestore);
+                bool enemyPrepared = enemy.TryPrepareRestore(
+                    snapshot.Enemy,
+                    out IPreparedBattleActorRestore enemyRestore);
+                if (!playerPrepared || !enemyPrepared || playerRestore == null || enemyRestore == null)
+                {
+                    return false;
+                }
+
+                return playerRestore.Commit() &&
+                       enemyRestore.Commit() &&
+                       services.Restore.Complete();
+            }
+            catch (Exception)
+            {
+                return false;
+            }
         }
 
         private void TogglePause()
@@ -113,9 +162,9 @@ namespace Rpg.Controllers.Battle
             }
 
             paused = false;
-            time.Resume();
-            cursor.SetMenu();
-            scenes.LoadMainMenu();
+            services.Clock.Resume();
+            services.Pointer.SetMenu();
+            services.Scenes.LoadMainMenu();
         }
 
         private void SaveAndExitGame()
@@ -126,8 +175,8 @@ namespace Rpg.Controllers.Battle
             }
 
             paused = false;
-            time.Resume();
-            application.Quit();
+            services.Clock.Resume();
+            services.App.Quit();
         }
 
         private void RetryBattle()
@@ -137,9 +186,9 @@ namespace Rpg.Controllers.Battle
                 return;
             }
 
-            time.Resume();
+            services.Clock.Resume();
             session.RequestNewGame();
-            scenes.LoadBattle();
+            services.Scenes.LoadBattle();
         }
 
         private void ReturnToMainMenu()
@@ -149,9 +198,9 @@ namespace Rpg.Controllers.Battle
                 return;
             }
 
-            time.Resume();
-            cursor.SetMenu();
-            scenes.LoadMainMenu();
+            services.Clock.Resume();
+            services.Pointer.SetMenu();
+            services.Scenes.LoadMainMenu();
         }
 
         private void ShowVictory()
@@ -173,13 +222,13 @@ namespace Rpg.Controllers.Battle
 
             battleEnded = true;
             paused = false;
-            runtimeGate.Close();
+            services.Gate.Close();
             save.TryDeleteSave();
             pauseView.SetVisible(false);
             resultView.Show(result);
             defeatedActor.PrepareDeathForFrozenTime();
-            time.Pause();
-            cursor.SetMenu();
+            services.Clock.Pause();
+            services.Pointer.SetMenu();
         }
 
         private void SetPaused(bool shouldPause)
@@ -192,17 +241,17 @@ namespace Rpg.Controllers.Battle
             paused = shouldPause;
             if (shouldPause)
             {
-                runtimeGate.Close();
+                services.Gate.Close();
                 pauseView.SetVisible(true);
-                time.Pause();
-                cursor.SetMenu();
+                services.Clock.Pause();
+                services.Pointer.SetMenu();
                 return;
             }
 
             pauseView.SetVisible(false);
-            time.Resume();
-            cursor.SetGameplay();
-            runtimeGate.Open();
+            services.Clock.Resume();
+            services.Pointer.SetGameplay();
+            services.Gate.Open();
         }
 
         private bool TrySaveBattle()
@@ -238,7 +287,7 @@ namespace Rpg.Controllers.Battle
             pauseView.SaveExitRequested -= SaveAndExitGame;
             resultView.RetryRequested -= RetryBattle;
             resultView.MainMenuRequested -= ReturnToMainMenu;
-            runtimeGate.Close();
+            services.Gate.Close();
         }
     }
 }

@@ -26,6 +26,14 @@ public class PlayerHealth : MonoBehaviour, IDamageReceiver
     internal int ConfiguredMaximumHealth => maxHealth;
     internal float HitRecoveryTime => hitRecoveryTime;
     internal IHealthPresentation HealthPresentation => healthBar;
+    internal bool CanRestoreHealth
+    {
+        get
+        {
+            ResolveReferences();
+            return compatibilityController != null && compatibilityController.IsOperational;
+        }
+    }
 
     private void Awake()
     {
@@ -46,6 +54,17 @@ public class PlayerHealth : MonoBehaviour, IDamageReceiver
     public void RestoreHealth(int health)
     {
         compatibilityController?.RestoreHealth(health);
+    }
+
+    internal bool TryRestoreHealth(int health)
+    {
+        if (!CanRestoreHealth)
+        {
+            return false;
+        }
+
+        compatibilityController.RestoreHealth(health);
+        return compatibilityController.CurrentHealth == health;
     }
 
     internal void NotifyDied()

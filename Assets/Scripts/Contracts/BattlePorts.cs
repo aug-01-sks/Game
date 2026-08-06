@@ -50,11 +50,22 @@ namespace Rpg.Contracts
         bool TryLoad(THealthLimits limits, out TSnapshot snapshot);
     }
 
+    /// <summary>A prepared actor restore has performed every side-effect-free prerequisite check.</summary>
+    public interface IPreparedBattleActorRestore
+    {
+        bool Commit();
+    }
+
+    /// <summary>Completes cross-actor engine work after both actor commits.</summary>
+    public interface IBattleRestoreFinalizer
+    {
+        bool Complete();
+    }
+
     /// <summary>
-    /// Compatibility actor boundary. The Controller subscribes to Died and owns unsubscription.
-    /// Capture returns the current engine-neutral snapshot. TryRestore returns false when the actor cannot
-    /// apply it. The scene Bootstrap owns actor/bridge disposal; PrepareDeathForFrozenTime must complete
-    /// before time is frozen.
+    /// Actor boundary used by battle flow. PrepareRestore must not mutate the actor. Commit applies the
+    /// prepared restore while the runtime gate is closed. The Controller subscribes to Died and owns
+    /// unsubscription; PrepareDeathForFrozenTime must complete before time is frozen.
     /// </summary>
     public interface IBattleActorPort<TSnapshot>
     {
@@ -62,7 +73,7 @@ namespace Rpg.Contracts
         bool IsDead { get; }
         int MaximumHealth { get; }
         TSnapshot CaptureSnapshot();
-        bool TryRestore(TSnapshot snapshot);
+        bool TryPrepareRestore(TSnapshot snapshot, out IPreparedBattleActorRestore preparedRestore);
         void PrepareDeathForFrozenTime();
     }
 }

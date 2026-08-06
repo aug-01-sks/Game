@@ -1,4 +1,5 @@
 using System.Collections;
+using Rpg.Adapters.Battle;
 using Rpg.Contracts;
 using Rpg.Controllers.Battle;
 using UnityEngine;
@@ -32,8 +33,9 @@ public sealed class BattleSceneBootstrap : MonoBehaviour
         ApplicationBootstrap application = ApplicationBootstrap.Ensure();
         PlayerHealth player = FindObjectOfType<PlayerHealth>();
         Enemy enemy = FindObjectOfType<Enemy>();
+        EnemyStateMachine enemyAI = enemy != null ? enemy.GetComponent<EnemyStateMachine>() : null;
 
-        if (player == null || enemy == null)
+        if (player == null || enemy == null || enemyAI == null)
         {
             Debug.LogError("BattleSceneBootstrap 找不到 PlayerHealth 或 Enemy。", this);
             application.RuntimeGate.Close();
@@ -41,24 +43,35 @@ public sealed class BattleSceneBootstrap : MonoBehaviour
             return;
         }
 
-        EnemyStateMachine enemyAI = enemy.GetComponent<EnemyStateMachine>();
-        enemyAI?.Initialize(player.transform, player);
+        if (!player.CanRestoreHealth || !enemy.enabled || !enemyAI.enabled)
+        {
+            Debug.LogError(
+                "BattleSceneBootstrap found an incomplete Player or Enemy MVC binding.",
+                this);
+            application.RuntimeGate.Close();
+            enabled = false;
+            return;
+        }
+
+        enemyAI.Initialize(player.transform, player);
 
         PauseMenuView pauseView = gameObject.AddComponent<PauseMenuView>();
         BattleResultView resultView = gameObject.AddComponent<BattleResultView>();
         BattlePauseInputAdapter pauseInput = gameObject.AddComponent<BattlePauseInputAdapter>();
         controller = new BattleGameFlowController(
-            new PlayerBattleActorBridge(player),
-            new EnemyBattleActorBridge(enemy),
+            new PlayerBattleActorAdapter(player),
+            new EnemyBattleActorAdapter(enemy, enemyAI),
             pauseView,
             resultView,
             pauseInput,
             application.SaveService,
-            application.SceneService,
-            application.TimeService,
-            application.CursorService,
-            application.ApplicationService,
-            application.RuntimeGate,
+            new BattleFlowServices(
+                application.SceneService,
+                application.TimeService,
+                application.CursorService,
+                application.ApplicationService,
+                application.RuntimeGate,
+                new PhysicsBattleRestoreFinalizer()),
             application.Session);
     }
 

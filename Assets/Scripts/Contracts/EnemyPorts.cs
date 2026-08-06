@@ -54,6 +54,7 @@ namespace Rpg.Contracts
         bool TrySetPatrolDestination(EnemyPosition home, float radius);
         bool TrySetDestination(EnemyPosition destination);
         bool TrySetStopped(bool stopped);
+        bool TryPrepareWarp(EnemyPosition position, EnemyRotation rotation, out EnemyPosition preparedPosition);
         bool TryWarp(EnemyPosition position, EnemyRotation rotation);
         void RotateTowards(EnemyPosition target, float deltaTime);
         void EnterSafeState();

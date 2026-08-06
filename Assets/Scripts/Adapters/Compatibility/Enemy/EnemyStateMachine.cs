@@ -149,6 +149,32 @@ public class EnemyStateMachine : MonoBehaviour
             health);
     }
 
+    internal bool TryPrepareRestorePose(
+        Vector3 position,
+        Quaternion rotation,
+        int health,
+        out Vector3 preparedPosition,
+        out Quaternion preparedRotation)
+    {
+        preparedPosition = default;
+        preparedRotation = default;
+        if (controller == null || navigation == null || health <= 0 || health > controller.MaximumHealth)
+        {
+            return false;
+        }
+
+        var enemyPosition = new EnemyPosition(position.x, position.y, position.z);
+        var enemyRotation = new EnemyRotation(rotation.x, rotation.y, rotation.z, rotation.w);
+        if (!navigation.TryPrepareWarp(enemyPosition, enemyRotation, out EnemyPosition prepared))
+        {
+            return false;
+        }
+
+        preparedPosition = new Vector3(prepared.X, prepared.Y, prepared.Z);
+        preparedRotation = rotation;
+        return true;
+    }
+
     public void StopAI()
     {
         controller?.Stop();

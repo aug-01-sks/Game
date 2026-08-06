@@ -30,6 +30,7 @@ public class PlayerController : MonoBehaviour
     public int MaximumHealth => controller != null ? controller.MaximumHealth : healthCompatibility?.ConfiguredMaximumHealth ?? 1;
     public bool IsHitLocked => controller != null && controller.IsHitLocked;
     public bool IsDead => controller != null && controller.IsDead;
+    internal bool IsOperational => controller != null;
 
     private void Awake()
     {

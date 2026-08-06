@@ -38,7 +38,116 @@ namespace Rpg.Tests.EditMode.Controllers
             Assert.That(fixture.Save.LoadCalls, Is.EqualTo(1));
             Assert.That(fixture.Player.RestoreCalls, Is.EqualTo(1));
             Assert.That(fixture.Enemy.RestoreCalls, Is.EqualTo(1));
+            Assert.That(fixture.Finalizer.CompleteCalls, Is.EqualTo(1));
+            Assert.That(fixture.Log.Joined, Is.EqualTo(
+                "gate.close|pause.visible:False|result.visible:False|time.resume|cursor.gameplay|save.load|" +
+                "player.prepare|enemy.prepare|player.commit|enemy.commit|restore.complete|gate.open|gate.close"));
             Assert.That(second.Save.LoadCalls, Is.Zero);
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void Start_WhenEitherPrepareFails_ReloadsCleanNewGameWithoutCommittingOrOpeningGate(
+            bool playerFails)
+        {
+            var session = new GameSessionModel();
+            session.RequestContinue();
+            var fixture = new Fixture(session);
+            fixture.Save.LoadResult = true;
+            fixture.Save.LoadSnapshot = Snapshot();
+            fixture.Player.PrepareResult = !playerFails;
+            fixture.Enemy.PrepareResult = playerFails;
+
+            fixture.Controller.Start();
+
+            Assert.That(fixture.Player.PrepareCalls, Is.EqualTo(1));
+            Assert.That(fixture.Enemy.PrepareCalls, Is.EqualTo(1), "All Unity prerequisites are checked before commit.");
+            Assert.That(fixture.Player.RestoreCalls, Is.Zero);
+            Assert.That(fixture.Enemy.RestoreCalls, Is.Zero);
+            Assert.That(fixture.Finalizer.CompleteCalls, Is.Zero);
+            Assert.That(fixture.Gate.IsOpen, Is.False);
+            Assert.That(fixture.Log.Joined, Does.EndWith("scene.battle"));
+            Assert.That(session.ConsumeLoadMode(), Is.EqualTo(BattleLoadMode.NewGame));
+        }
+
+        [Test]
+        public void Start_WhenRestoreStageThrows_ReloadsNewGameWithoutOpeningGate()
+        {
+            var session = new GameSessionModel();
+            session.RequestContinue();
+            var fixture = new Fixture(session);
+            fixture.Save.LoadResult = true;
+            fixture.Save.LoadSnapshot = Snapshot();
+            fixture.Enemy.ThrowOnPrepare = true;
+
+            Assert.DoesNotThrow(fixture.Controller.Start);
+
+            Assert.That(fixture.Player.RestoreCalls, Is.Zero);
+            Assert.That(fixture.Enemy.RestoreCalls, Is.Zero);
+            Assert.That(fixture.Finalizer.CompleteCalls, Is.Zero);
+            Assert.That(fixture.Gate.IsOpen, Is.False);
+            Assert.That(fixture.Log.Joined, Does.EndWith("scene.battle"));
+            Assert.That(session.ConsumeLoadMode(), Is.EqualTo(BattleLoadMode.NewGame));
+        }
+
+        [Test]
+        public void Start_WhenCommitFails_KeepsGateClosedAndReloadsSceneScopeAsNewGame()
+        {
+            var session = new GameSessionModel();
+            session.RequestContinue();
+            var fixture = new Fixture(session);
+            fixture.Save.LoadResult = true;
+            fixture.Save.LoadSnapshot = Snapshot();
+            fixture.Enemy.CommitResult = false;
+
+            fixture.Controller.Start();
+
+            Assert.That(fixture.Player.RestoreCalls, Is.EqualTo(1));
+            Assert.That(fixture.Enemy.RestoreCalls, Is.EqualTo(1));
+            Assert.That(fixture.Finalizer.CompleteCalls, Is.Zero);
+            Assert.That(fixture.Gate.IsOpen, Is.False);
+            Assert.That(fixture.Log.Joined, Does.EndWith("scene.battle"));
+            Assert.That(session.ConsumeLoadMode(), Is.EqualTo(BattleLoadMode.NewGame));
+        }
+
+        [Test]
+        public void Start_WhenPlayerCommitFails_DoesNotCommitEnemyAndReloadsNewGame()
+        {
+            var session = new GameSessionModel();
+            session.RequestContinue();
+            var fixture = new Fixture(session);
+            fixture.Save.LoadResult = true;
+            fixture.Save.LoadSnapshot = Snapshot();
+            fixture.Player.CommitResult = false;
+
+            fixture.Controller.Start();
+
+            Assert.That(fixture.Player.RestoreCalls, Is.EqualTo(1));
+            Assert.That(fixture.Enemy.RestoreCalls, Is.Zero);
+            Assert.That(fixture.Finalizer.CompleteCalls, Is.Zero);
+            Assert.That(fixture.Gate.IsOpen, Is.False);
+            Assert.That(fixture.Log.Joined, Does.EndWith("scene.battle"));
+            Assert.That(session.ConsumeLoadMode(), Is.EqualTo(BattleLoadMode.NewGame));
+        }
+
+        [Test]
+        public void Start_WhenPhysicsFinalizationFails_ReloadsCommittedSceneScopeBeforeOpeningGate()
+        {
+            var session = new GameSessionModel();
+            session.RequestContinue();
+            var fixture = new Fixture(session);
+            fixture.Save.LoadResult = true;
+            fixture.Save.LoadSnapshot = Snapshot();
+            fixture.Finalizer.Result = false;
+
+            fixture.Controller.Start();
+
+            Assert.That(fixture.Player.RestoreCalls, Is.EqualTo(1));
+            Assert.That(fixture.Enemy.RestoreCalls, Is.EqualTo(1));
+            Assert.That(fixture.Finalizer.CompleteCalls, Is.EqualTo(1));
+            Assert.That(fixture.Gate.IsOpen, Is.False);
+            Assert.That(fixture.Log.Joined, Does.EndWith("scene.battle"));
+            Assert.That(session.ConsumeLoadMode(), Is.EqualTo(BattleLoadMode.NewGame));
         }
 
         [Test]
@@ -165,10 +274,18 @@ namespace Rpg.Tests.EditMode.Controllers
                 Result = new ResultViewFake(Log);
                 Input = new PauseInputFake();
                 Save = new SaveFake(Log);
+                Gate = new GateFake(Log);
+                Finalizer = new RestoreFinalizerFake(Log);
                 Controller = new BattleGameFlowController(
                     Player, Enemy, Pause, Result, Input, Save,
-                    new SceneFake(Log), new TimeFake(Log), new CursorFake(Log),
-                    new ApplicationFake(Log), new GateFake(Log), session ?? new GameSessionModel());
+                    new BattleFlowServices(
+                        new SceneFake(Log),
+                        new TimeFake(Log),
+                        new CursorFake(Log),
+                        new ApplicationFake(Log),
+                        Gate,
+                        Finalizer),
+                    session ?? new GameSessionModel());
             }
 
             public CallLog Log { get; }
@@ -178,6 +295,8 @@ namespace Rpg.Tests.EditMode.Controllers
             public ResultViewFake Result { get; }
             public PauseInputFake Input { get; }
             public SaveFake Save { get; }
+            public GateFake Gate { get; }
+            public RestoreFinalizerFake Finalizer { get; }
             public BattleGameFlowController Controller { get; }
         }
 
@@ -198,11 +317,38 @@ namespace Rpg.Tests.EditMode.Controllers
             public bool IsDead { get; set; }
             public int MaximumHealth { get; set; } = 100;
             public ActorSnapshot Snapshot { get; set; }
+            public bool PrepareResult { get; set; } = true;
+            public bool CommitResult { get; set; } = true;
+            public bool ThrowOnPrepare { get; set; }
+            public int PrepareCalls { get; private set; }
             public int RestoreCalls { get; private set; }
             public ActorSnapshot CaptureSnapshot() { log.Add(name + ".capture"); return Snapshot; }
-            public bool TryRestore(ActorSnapshot snapshot) { RestoreCalls++; log.Add(name + ".restore"); return true; }
+            public bool TryPrepareRestore(ActorSnapshot snapshot, out IPreparedBattleActorRestore preparedRestore)
+            {
+                PrepareCalls++;
+                log.Add(name + ".prepare");
+                if (ThrowOnPrepare)
+                {
+                    throw new InvalidOperationException(name + " prepare failed.");
+                }
+
+                preparedRestore = PrepareResult ? new PreparedRestore(this) : null;
+                return PrepareResult;
+            }
             public void PrepareDeathForFrozenTime() => log.Add(name + ".death-unscaled");
             public void RaiseDied() => Died?.Invoke();
+
+            private sealed class PreparedRestore : IPreparedBattleActorRestore
+            {
+                private readonly ActorFake owner;
+                public PreparedRestore(ActorFake owner) => this.owner = owner;
+                public bool Commit()
+                {
+                    owner.RestoreCalls++;
+                    owner.log.Add(owner.name + ".commit");
+                    return owner.CommitResult;
+                }
+            }
         }
 
         private sealed class PauseViewFake : IBattlePauseView
@@ -294,6 +440,20 @@ namespace Rpg.Tests.EditMode.Controllers
             public bool IsOpen { get; private set; }
             public void Open() { IsOpen = true; log.Add("gate.open"); }
             public void Close() { IsOpen = false; log.Add("gate.close"); }
+        }
+
+        private sealed class RestoreFinalizerFake : IBattleRestoreFinalizer
+        {
+            private readonly CallLog log;
+            public RestoreFinalizerFake(CallLog log) => this.log = log;
+            public int CompleteCalls { get; private set; }
+            public bool Result { get; set; } = true;
+            public bool Complete()
+            {
+                CompleteCalls++;
+                log.Add("restore.complete");
+                return Result;
+            }
         }
     }
 }

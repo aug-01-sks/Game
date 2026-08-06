@@ -100,6 +100,42 @@ namespace Rpg.Adapters.Enemy
             }
         }
 
+        public bool TryPrepareWarp(
+            EnemyPosition position,
+            EnemyRotation rotation,
+            out EnemyPosition preparedPosition)
+        {
+            preparedPosition = default;
+            if (!IsReady || !IsFinite(position) || !IsFinite(rotation))
+            {
+                return false;
+            }
+
+            try
+            {
+                if (!NavMesh.SamplePosition(
+                        ToVector(position),
+                        out NavMeshHit hit,
+                        0.1f,
+                        agent.areaMask))
+                {
+                    return false;
+                }
+
+                if ((hit.position - ToVector(position)).sqrMagnitude > 0.01f)
+                {
+                    return false;
+                }
+
+                preparedPosition = position;
+                return true;
+            }
+            catch (InvalidOperationException)
+            {
+                return false;
+            }
+        }
+
         public bool TryWarp(EnemyPosition position, EnemyRotation rotation)
         {
             if (!IsReady || !IsFinite(position) || !IsFinite(rotation))
