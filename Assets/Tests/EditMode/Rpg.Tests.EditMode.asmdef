@@ -1,0 +1,21 @@
+{
+    "name": "Rpg.Tests.EditMode",
+    "rootNamespace": "Rpg.Tests.EditMode",
+    "references": [
+        "GUID:bf2f868dd990492bae4cbc1122e19121"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false,
+    "optionalUnityReferences": [
+        "TestAssemblies"
+    ]
+}

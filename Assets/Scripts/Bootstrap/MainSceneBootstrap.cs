@@ -1,3 +1,4 @@
+using Rpg.Contracts;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -15,7 +16,7 @@ public sealed class MainSceneBootstrap : MonoBehaviour
 
     private static void HandleSceneLoaded(Scene scene, LoadSceneMode mode)
     {
-        if (scene.name != GameSceneNames.Main || FindObjectOfType<MainSceneBootstrap>() != null)
+        if (scene.name != GameSceneIds.Main.Value || FindObjectOfType<MainSceneBootstrap>() != null)
         {
             return;
         }

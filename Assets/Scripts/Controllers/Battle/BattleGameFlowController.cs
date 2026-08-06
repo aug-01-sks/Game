@@ -1,4 +1,5 @@
 using System.Collections;
+using Rpg.Contracts;
 using UnityEngine;
 
 /// <summary>
@@ -217,7 +218,7 @@ public class BattleGameFlowController : MonoBehaviour
         BattleSaveData data = new BattleSaveData
         {
             version = GameSaveService.CurrentVersion,
-            sceneName = GameSceneNames.Battle,
+            sceneName = GameSceneIds.Battle.Value,
             player = CreateActorData(playerHealth.transform, playerHealth.CurrentHealth),
             enemy = CreateActorData(enemy.transform, enemy.CurrentHealth)
         };

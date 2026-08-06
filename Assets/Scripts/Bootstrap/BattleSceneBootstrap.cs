@@ -1,3 +1,4 @@
+using Rpg.Contracts;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -15,7 +16,7 @@ public sealed class BattleSceneBootstrap : MonoBehaviour
 
     private static void HandleSceneLoaded(Scene scene, LoadSceneMode mode)
     {
-        if (scene.name != GameSceneNames.Battle || FindObjectOfType<BattleSceneBootstrap>() != null)
+        if (scene.name != GameSceneIds.Battle.Value || FindObjectOfType<BattleSceneBootstrap>() != null)
         {
             return;
         }
