@@ -1,38 +1,33 @@
-using System.Collections;
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 
+/// <summary>
+/// 武器碰撞 View：只报告本次攻击碰到了哪个敌人。
+/// </summary>
 public class WeaponHitBoxDamage : MonoBehaviour
 {
-    [Header("Damage")]
-    [SerializeField] private int damage = 20;
+    public event Action<Enemy> EnemyEntered;
+
     [SerializeField] private LayerMask enemyLayer;
 
-    private HashSet<Enemy> hitEnemies = new HashSet<Enemy>();
+    private readonly HashSet<Enemy> hitEnemies = new HashSet<Enemy>();
 
     private void OnTriggerEnter(Collider other)
     {
         bool isEnemyLayer = (enemyLayer.value & (1 << other.gameObject.layer)) != 0;
-
         if (!isEnemyLayer)
         {
             return;
         }
 
         Enemy enemy = other.GetComponentInParent<Enemy>();
-
-        if (enemy == null)
+        if (enemy == null || !hitEnemies.Add(enemy))
         {
             return;
         }
 
-        if (hitEnemies.Contains(enemy))
-        {
-            return;
-        }
-
-        enemy.TakeDamage(damage);
-        hitEnemies.Add(enemy);
+        EnemyEntered?.Invoke(enemy);
     }
 
     public void ResetHit()

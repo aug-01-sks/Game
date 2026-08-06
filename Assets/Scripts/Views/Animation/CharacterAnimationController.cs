@@ -61,6 +61,11 @@ public sealed class CharacterAnimationController : MonoBehaviour
         {
             animator = GetComponentInChildren<Animator>();
         }
+
+        if (string.IsNullOrWhiteSpace(deathState))
+        {
+            deathState = "Die01_SwordAndShield";
+        }
     }
 
     public void SetLocomotion(bool isMoving)
@@ -137,6 +142,11 @@ public sealed class CharacterAnimationController : MonoBehaviour
         int stateHash = Animator.StringToHash(stateName);
         if (!animator.HasState(0, stateHash))
         {
+            stateHash = Animator.StringToHash("Base Layer." + stateName);
+        }
+        if (!animator.HasState(0, stateHash))
+        {
+            Debug.LogWarning(name + " 的 Animator 中找不到状态：" + stateName, this);
             return;
         }
         if (!restart && currentStateHash == stateHash)

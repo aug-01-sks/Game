@@ -36,6 +36,12 @@ public class EnemyStateMachine : MonoBehaviour
     private float patrolTimer;
     private bool isAttacking;
 
+    public void Initialize(Transform playerTarget, PlayerHealth playerHealthController)
+    {
+        player = playerTarget;
+        playerHealth = playerHealthController;
+    }
+
     private void Start()
     {
         if (agent == null)
