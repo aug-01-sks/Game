@@ -7,6 +7,7 @@ artifact_contract: ce-unified-plan/v1
 artifact_readiness: implementation-ready
 product_contract_source: ce-plan-bootstrap
 execution: code
+implementation_baseline: 74df2d9
 ---
 
 # Unity 严格 MVC 地基重构 - Plan
@@ -15,7 +16,7 @@ execution: code
 
 在不改变现有游戏行为的前提下，把第一方 Unity 代码迁移为可强制检查的 MVC 边界：Model 和 Controller 为纯 C#，Unity 生命周期与 API 留在 View、Adapter、Service 和 Bootstrap。迁移覆盖 Main、Player、Enemy、Battle、存档与场景组装。
 
-执行以当前未提交工作区为基线，不以 `HEAD` 为基线。实现者不得还原或覆盖已经完成的目录搬迁、`.meta` GUID 保留和 `Assets/Scenes/BattleScene.unity` 调参。
+执行基线为 `feat/strict-unity-mvc` 分支的提交 `74df2d9`。U1、U2 已作为前置基线落地，后续实施从 U3 开始；U1、U2 保留在本文中用于需求追踪和回归，不得重复执行或还原。实现者不得覆盖已经完成的目录搬迁、`.meta` GUID 保留和 `Assets/Scenes/BattleScene.unity` 调参。
 
 权威顺序如下：
 
@@ -204,7 +205,7 @@ flowchart LR
 
 - 使用 Unity `2022.3.55f1`、AI Navigation `1.1.7`、旧 Input Manager 和 Test Framework `1.1.33`。
 - asmdef 作用于所在目录整棵子树，且自定义程序集不能循环引用；不得在现有混合 Controllers 根目录上先行添加 no-engine asmdef。
-- 测试程序集不能引用 `Assembly-CSharp`。U2 前建立 Models/Infrastructure/Services 可引用程序集；U3 先迁走 Controllers 中旧 MonoBehaviour，再建立 Controllers 程序集。
+- 测试程序集不能引用 `Assembly-CSharp`。U2 中必须在对应测试编译前建立 Models/Infrastructure/Services 可引用程序集；U3 先迁走 Controllers 中旧 MonoBehaviour，再建立 Controllers 程序集。
 - `No Engine References` 同时移除 UnityEngine 与 UnityEditor；Editor-only 测试能力只能存在于测试程序集。
 - `Override References` 不用于项目内层依赖；项目内引用使用 Assembly Definition References。
 - 文件系统移动必须同时移动同名 `.meta`。先验证 GUID 与场景，再处理类职责；不要在一批中同时移动、改类名、改 namespace 和改行为。
@@ -216,12 +217,13 @@ flowchart LR
 
 ### Sequencing
 
-先建立 Contracts、Scene ID、纯 Model、可引用的持久化程序集和测试入口。随后建立 Application scope，把旧 MonoBehaviour 移到兼容目录，再让纯 Main/Battle Controller 经端口运行。Player 迁移先通过新旧双向战斗门，再迁移 Enemy。最后完成 Prepare → Commit → Enable 恢复、场景组装、剩余 asmdef 和序列化验收。每个阶段都必须保持项目可编译。
+当前基线已经建立 Contracts、Scene ID、纯 Model、可引用的持久化程序集和测试入口。实施从 U3 开始：建立 Application scope，把旧 MonoBehaviour 一次性移到兼容目录，再让纯 Main/Battle Controller 经端口运行。Player 迁移先通过新旧双向战斗门，再迁移 Enemy。最后完成 Prepare → Commit → Enable 恢复、场景组装、剩余 asmdef 和序列化验收。每个阶段都必须保持项目可编译。
 
 ### Risks and Mitigations
 
-- 当前工作区不是干净基线。开始每个单元前检查 `git status --short`，只修改该单元文件，不恢复旧路径。
+- 当前代码基线是提交 `74df2d9`；`.codex/` 是未跟踪的会话可视化资产，不属于实施输入。开始每个单元前检查 `git status --short`，只修改该单元文件，不恢复旧路径，也不覆盖用户后来产生的改动。
 - `.meta` 丢失会令 Scene 组件失联。所有移动都携带 `.meta`，并在 Unity 重新导入后运行 Scene serialization gate。
+- U3-U7 每个单元开始前记录当前提交、受影响文件清单与哈希，并以独立提交作为可恢复检查点；回滚只恢复该单元列出的脚本、`.meta`、asmdef 和场景文件，禁止 broad reset，恢复后重复编译、GUID 审计、Scene serialization gate 和 Unity 重导入检查。
 - 自己生成再读取的存档测试可能掩盖格式漂移。使用迁移前手写 v1 金样验证旧 JSON → snapshot 和 snapshot → 原嵌套字段形状。
 - 直接写正式存档可能先截断旧文件。临时文件写入或替换失败时保持旧文件不变并清理临时文件。
 - 纯层和 Unity 层可能因端口放错位置形成循环。所有共享输入/输出端口放在 Contracts，具体实现不进入 Contracts。
@@ -295,22 +297,26 @@ flowchart LR
 
 **Goal:** 先把菜单与战斗流程从 Unity API 中拆出，并通过兼容端口继续驱动现有 Player/Enemy 组件。
 
-**Requirements:** R3-R5, R10-R12, R16; F1, F4; AE2-AE5, AE11-AE12.
+**Requirements:** R3-R5, R10-R12, R14, R16; F1, F4; AE2-AE5, AE11-AE13.
 
 **Dependencies:** U1, U2.
 
 **Files:**
 
 - Refactor `Assets/Scripts/Controllers/Menu/MainMenuController.cs` and `Assets/Scripts/Controllers/Battle/BattleGameFlowController.cs` into pure C# Controllers.
-- Before adding `Assets/Scripts/Controllers/Rpg.Controllers.asmdef`, move all remaining serialized Player/Enemy MonoBehaviour scripts and their `.meta` files from Controllers into `Assets/Scripts/Adapters/Compatibility` without changing behavior.
+- Before adding `Assets/Scripts/Controllers/Rpg.Controllers.asmdef`, perform the only compatibility move in the migration: move `PlayerController.cs`, `PlayerAttackDamage.cs`, and `PlayerHealth.cs` with their existing `.meta` files into `Assets/Scripts/Adapters/Compatibility/Player`; move `Enemy.cs` and `EnemyStateMachine.cs` with their existing `.meta` files into `Assets/Scripts/Adapters/Compatibility/Enemy`. Do not rename their serialized classes in this unit.
+- Add or update engine-neutral Main, Battle, platform, actor-event and actor-snapshot port interfaces under `Assets/Scripts/Contracts`; record for each port whether the Controller calls it or subscribes to it, its failure result, subscription owner and disposal owner.
 - Add `Assets/Scripts/Bootstrap/ApplicationBootstrap.cs` to own the application-scope session and shared services across scene loads.
+- Update `Assets/Scripts/Bootstrap/MainSceneBootstrap.cs` and `BattleSceneBootstrap.cs` in U3 so they construct pure Controllers with `new`, connect Views and compatibility actor adapters through Contracts, and dispose subscriptions idempotently. U6 completes their final Player/Enemy and restore wiring rather than fixing U3 compilation for the first time.
 - Update `Assets/Scripts/Views/UI/MainMenuView.cs`, `PauseMenuView.cs`, and `BattleResultView.cs` to implement Contracts and keep semantic events.
 - Update `Assets/Scripts/Services/SceneService.cs` and add Time, Cursor, Application and runtime-gate service adapters under `Assets/Scripts/Services`.
-- Add temporary actor compatibility ports under `Assets/Scripts/Adapters/Compatibility`.
+- Add `Assets/Scripts/Adapters/Battle/BattlePauseInputAdapter.cs`; it owns the `Update` polling of Escape and emits one semantic TogglePause intent per key-down instead of letting the pure Controller poll input.
+- Add temporary actor compatibility Adapters/Bridges under `Assets/Scripts/Adapters/Compatibility`; they implement actor ports declared in Contracts, while the interfaces themselves remain in Contracts.
 - Move `Assets/Scripts/Infrastructure/RuntimeUiFactory.cs` and its `.meta` into `Assets/Scripts/Views/UI/RuntimeUiFactory.cs` as a presentation detail.
+- Update `Assets/Tests/EditMode/Rpg.Tests.EditMode.asmdef` to reference `Rpg.Controllers` by asmdef GUID before adding Controller tests.
 - Add `Assets/Tests/EditMode/Controllers/MainMenuControllerTests.cs` and `BattleGameFlowControllerTests.cs`.
 
-**Approach:** Application Bootstrap 跨 Main/Battle 保留同一 session；Scene Bootstrap 不拥有它。Main/Battle Controller 只接收语义事件并调用端口。所有 `Time`、`Cursor`、`Application`、`SceneManager`、存档 IO、Animator 和 actor pose 操作移出 Controller。迁走旧 MonoBehaviour 后立即建立 Controllers asmdef，让 U3 测试直接引用被测程序集。
+**Approach:** Application Bootstrap 跨 Main/Battle 保留同一 session；Scene Bootstrap 不拥有它。使用 `SubsystemRegistration` 清除上一次 Play 的静态 owner 引用，使用 `BeforeSceneLoad` 确保唯一的 `DontDestroyOnLoad` Application root；重复创建时保留既有 owner 并销毁新实例。该协议必须同时支持 Main 首场景与直接从 BattleScene Play，后者默认 NewGame。Main/Battle Controller 只接收语义事件并调用端口。所有 `Time`、`Cursor`、`Application`、`SceneManager`、存档 IO、Animator 和 actor pose 操作移出 Controller。迁走旧 MonoBehaviour 后立即建立 Controllers asmdef，让 U3 测试直接引用被测程序集。兼容移动前后都运行序列化基线检查；Unity 重导入后检查 BattleScene 无 Missing Script、原 GUID、字段和第三方 Prefab override 不变，再继续纯化 Controller。
 
 **Test Scenarios:**
 
@@ -320,8 +326,10 @@ flowchart LR
 - 菜单 Exit、成功 Save & Main 和成功 Save & Exit 的 fake-port 测试锁定保存、时间、光标、导航或退出的调用顺序，且每项只执行一次。
 - 同帧双死亡只接受首个结果；Result、存档删除和导航各执行一次。
 - Retry/Main 离场前恢复时间；Dispose 后 View/Model 事件不再触发动作。
+- Escape 首次按下只发一个 TogglePause 意图，再次按下恢复；终局后 Escape 被忽略，Controller 本身不读取 Unity 输入。
+- 五个兼容脚本移动前后，`SceneSerializationTests` 均通过；Unity 重导入后 BattleScene 的十个一方脚本绑定、Inspector 值和第三方 Prefab override 与迁移基线一致。
 
-**Verification:** Controllers 不引用 UnityEngine；用 fake ports 的 EditMode tests 全部通过；现有 UI View 仍只发语义事件。
+**Verification:** Controllers 不引用 UnityEngine；用 fake ports 的 EditMode tests 全部通过；现有 UI View 仍只发语义事件；Scene serialization gate 与 Unity 重导入检查通过。
 
 ### U4. 迁移 Player 为纯规则、纯 Controller 和 Unity 边界
 
@@ -334,14 +342,14 @@ flowchart LR
 **Files:**
 
 - Add pure Player Models under `Assets/Scripts/Models/Player`.
-- Replace `Assets/Scripts/Controllers/Player/PlayerController.cs` with a pure Controller after moving the serialized legacy script and `.meta` to its compatibility View/Adapter location.
-- Move/refactor `PlayerAttackDamage.cs` and `PlayerHealth.cs` into compatibility Adapters/Views while preserving their original `.meta` GUID and Inspector values.
+- Add the pure Player Controller as a new file under `Assets/Scripts/Controllers/Player`; refactor the serialized legacy scripts already moved by U3 under `Assets/Scripts/Adapters/Compatibility/Player` to delegate to it. Do not move or replace their preserved `.meta` files again.
+- Refactor the compatibility `PlayerAttackDamage.cs` and `PlayerHealth.cs` in place while preserving their original class names, `.meta` GUIDs and Inspector values until final scene rebind.
 - Add Player input, motor, combat and lifecycle adapters under `Assets/Scripts/Adapters/Player`.
 - Refactor `Assets/Scripts/Views/Animation/CharacterAnimationController.cs`, `Views/UI/HealthBar.cs`, and `Views/World/WeaponHitBoxDamage.cs` behind presentation/hit ports without concrete Enemy references.
 - Add `Assets/Tests/EditMode/Controllers/PlayerMovementControllerTests.cs` and `PlayerCombatControllerTests.cs`.
 - Add `Assets/Tests/PlayMode/CombatAdaptersPlayModeTests.cs` for the smallest real Collider/Rigidbody boundary cases.
 
-**Approach:** Adapter 在 Update 采样最新输入，在 FixedUpdate 执行纯 Controller 产生的运动意图。攻击窗口和受击锁由纯时间推进状态管理；HitBox 只报告语义命中并按一次挥击去重。View 只呈现动画与血条。迁移期间保留场景组件 GUID，待新组合稳定后移除多余兼容逻辑。
+**Approach:** Adapter 在 Update 采样最新输入，在 FixedUpdate 执行纯 Controller 产生的运动意图。攻击窗口和受击锁由纯时间推进状态管理；HitBox 只报告语义命中并按一次挥击去重。View 只呈现动画与血条。迁移期间保留场景组件 GUID，待新组合稳定后移除多余兼容逻辑。伤害配置以迁移基线中 `WeaponHitBoxDamage.damage: 20` 为现行真值；迁移到新的攻击配置时必须显式携带该值并增加断言，不能采用源码中新字段的默认值，也不能把旧字段当作孤立字段直接删除。
 
 **Test Scenarios:**
 
@@ -366,7 +374,7 @@ flowchart LR
 
 - Add pure Enemy AI/health Models under `Assets/Scripts/Models/Enemy`.
 - Add pure `Assets/Scripts/Controllers/Enemy/EnemyController.cs`.
-- Move/refactor the serialized `Assets/Scripts/Controllers/Enemy/Enemy.cs` and `EnemyStateMachine.cs` with their `.meta` files into View/Adapter compatibility locations.
+- Refactor U3 已迁入 `Assets/Scripts/Adapters/Compatibility/Enemy` 的 `Enemy.cs` 与 `EnemyStateMachine.cs` in place，并让它们委托新纯 Controller；不得再次移动或替换其 `.meta` 文件。
 - Add navigation, sensing, attack and lifecycle adapters under `Assets/Scripts/Adapters/Enemy`.
 - Refactor `Assets/Scripts/Views/Animation/EnemyAnimationController.cs` and `Views/World/EnemyBarItem.cs` as presentation-only Views.
 - Add `Assets/Tests/EditMode/Models/EnemyAiModelTests.cs` and `Assets/Tests/EditMode/Controllers/EnemyControllerTests.cs`.
@@ -409,6 +417,7 @@ flowchart LR
 - 对 Player、Enemy、NavMesh、View 和 Physics 的每个 Commit 步骤注入失败，断言运行门保持关闭，随后重建的 NewGame 无旧 pose、health、path 或订阅残留。
 - 依赖缺失时只报告一次明确错误，禁用半初始化对象和运行门。
 - Pause/Resume、Victory/Defeat、Retry/Main 的 time、cursor、UI 和死亡动画顺序保持。
+- 真实 UI 状态断言覆盖：Main 首帧 Continue 是否可用与完整存档验证一致；Battle 首帧 Pause/Result 均隐藏；Pause 时仅 Pause 显示；Resume 后两者均隐藏；终局时 Pause 隐藏且只显示一个标题正确的 Result；Retry/Main 后无旧面板残留。
 - PlayMode 覆盖成功 Save & Main 闭环；Standalone 继续验证真实 Save & Exit 与菜单 Exit。
 
 **Verification:** PlayMode tests 通过；无重复 UI/订阅；无 Missing Script；Main → Battle → Pause/Continue/Result → Retry/Main 闭环可重复运行。
@@ -425,6 +434,7 @@ flowchart LR
 
 - Add/finalize asmdefs under `Assets/Scripts/Controllers`, `Views`, `Adapters`, `Infrastructure`, `Services`, and `Bootstrap`.
 - Remove only superseded compatibility code under `Assets/Scripts/Adapters/Compatibility` after Scene bindings point to final components.
+- After ApplicationBootstrap and both Scene Bootstraps no longer reference it, remove `LegacyGameSession` and its static accessor/reset bridge; keep only the ApplicationBootstrap startup hooks required by the ownership protocol. Require a full-project zero-reference audit plus Domain Reload disabled regression before deletion.
 - Update all architecture and behavior tests under `Assets/Tests`.
 - Update `docs/solutions/architecture-patterns/unity-runtime-scene-flow.md` and finalize `docs/architecture/unity-mvc-boundaries.md`.
 - Verify `ProjectSettings/EditorBuildSettings.asset`, `Assets/Scenes/Main.unity`, and `Assets/Scenes/BattleScene.unity`.
