@@ -1,37 +1,9 @@
-using System;
-using System.Collections.Generic;
-using UnityEngine;
+using Rpg.Adapters.Player;
 
 /// <summary>
-/// 武器碰撞 View：只报告本次攻击碰到了哪个敌人。
+/// Serialized compatibility type for the existing BattleScene weapon component.
+/// Collision reporting and per-swing deduplication live in the semantic Player hit-box adapter.
 /// </summary>
-public class WeaponHitBoxDamage : MonoBehaviour
+public sealed class WeaponHitBoxDamage : PlayerHitBoxAdapter
 {
-    public event Action<Enemy> EnemyEntered;
-
-    [SerializeField] private LayerMask enemyLayer;
-
-    private readonly HashSet<Enemy> hitEnemies = new HashSet<Enemy>();
-
-    private void OnTriggerEnter(Collider other)
-    {
-        bool isEnemyLayer = (enemyLayer.value & (1 << other.gameObject.layer)) != 0;
-        if (!isEnemyLayer)
-        {
-            return;
-        }
-
-        Enemy enemy = other.GetComponentInParent<Enemy>();
-        if (enemy == null || !hitEnemies.Add(enemy))
-        {
-            return;
-        }
-
-        EnemyEntered?.Invoke(enemy);
-    }
-
-    public void ResetHit()
-    {
-        hitEnemies.Clear();
-    }
 }

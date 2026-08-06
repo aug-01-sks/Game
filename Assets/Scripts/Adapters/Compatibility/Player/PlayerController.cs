@@ -1,7 +1,11 @@
+using Rpg.Adapters.Player;
+using Rpg.Models.Player;
 using UnityEngine;
+using PurePlayerController = Rpg.Controllers.Player.PlayerController;
 
 /// <summary>
-/// 玩家移动 Controller。统一读取移动和跳跃输入，并驱动动画 View。
+/// Serialized compatibility host. It preserves the BattleScene binding while delegating all Player rules
+/// to the pure Controller and all Unity callbacks/capabilities to Player adapters.
 /// </summary>
 [RequireComponent(typeof(Rigidbody))]
 public class PlayerController : MonoBehaviour
@@ -16,110 +20,118 @@ public class PlayerController : MonoBehaviour
     [SerializeField] private float moveAnimationThreshold = 0.1f;
     [SerializeField] private string groundTag = "Ground";
 
-    private Vector3 _inputDirection;
-    private Vector3 _currentVelocity;
-    private bool _shouldJump;
-    private bool _isGrounded;
+    private PurePlayerController controller;
+    private PlayerLifecycleAdapter lifecycle;
+    private PlayerCombatAdapter combatAdapter;
+    private PlayerHealth healthCompatibility;
+    private bool initialized;
+
+    public int CurrentHealth => controller != null ? controller.CurrentHealth : healthCompatibility?.ConfiguredMaximumHealth ?? 1;
+    public int MaximumHealth => controller != null ? controller.MaximumHealth : healthCompatibility?.ConfiguredMaximumHealth ?? 1;
+    public bool IsHitLocked => controller != null && controller.IsHitLocked;
+    public bool IsDead => controller != null && controller.IsDead;
 
     private void Awake()
     {
+        InitializeIfNeeded();
+    }
+
+    private void OnDestroy()
+    {
+        if (lifecycle != null && controller != null)
+        {
+            lifecycle.InputSampled -= controller.SampleInput;
+            lifecycle.TickRequested -= controller.Tick;
+            lifecycle.FixedTickRequested -= controller.FixedTick;
+            lifecycle.GroundedChanged -= controller.SetGrounded;
+        }
+
+        if (controller != null)
+        {
+            controller.Died -= HandleDied;
+            controller.Dispose();
+        }
+
+        combatAdapter?.Dispose();
+        controller = null;
+        combatAdapter = null;
+    }
+
+    internal void InitializeIfNeeded()
+    {
+        if (initialized)
+        {
+            return;
+        }
+
+        initialized = true;
         _rigidbody ??= GetComponent<Rigidbody>();
         animationController ??= GetComponent<CharacterAnimationController>();
-    }
+        PlayerAttackDamage attack = GetComponent<PlayerAttackDamage>();
+        healthCompatibility = GetComponent<PlayerHealth>();
+        attack?.ResolveReferences();
+        healthCompatibility?.ResolveReferences();
 
-    private void Update()
-    {
-        ReadMoveInput();
-        QueueJump();
-
-        bool moving = _inputDirection.sqrMagnitude > moveAnimationThreshold * moveAnimationThreshold;
-        animationController?.SetLocomotion(moving);
-    }
-
-    private void FixedUpdate()
-    {
-        Move();
-        RotateByMoveDirection();
-        ApplyJump();
-    }
-
-    private void ReadMoveInput()
-    {
-        float moveX = Input.GetAxisRaw("Horizontal");
-        float moveZ = Input.GetAxisRaw("Vertical");
-        _inputDirection = Vector3.ClampMagnitude(new Vector3(moveX, 0f, moveZ), 1f);
-    }
-
-    private void Move()
-    {
-        Vector3 targetVelocity = _inputDirection * _moveSpeed;
-        float speedChange = _inputDirection.sqrMagnitude > 0.001f ? _acceleeration : _deceleration;
-        _currentVelocity = Vector3.MoveTowards(
-            _currentVelocity,
-            targetVelocity,
-            speedChange * Time.fixedDeltaTime);
-
-        _rigidbody.MovePosition(_rigidbody.position + _currentVelocity * Time.fixedDeltaTime);
-    }
-
-    private void RotateByMoveDirection()
-    {
-        if (_inputDirection.sqrMagnitude < 0.001f)
+        if (_rigidbody == null || animationController == null || attack == null ||
+            healthCompatibility == null || attack.WeaponPort == null || healthCompatibility.HealthPresentation == null)
         {
+            Debug.LogError(name + " is missing a required Player MVC compatibility binding.", this);
+            enabled = false;
             return;
         }
 
-        Quaternion targetRotation = Quaternion.LookRotation(_inputDirection, Vector3.up);
-        Quaternion nextRotation = Quaternion.RotateTowards(
-            _rigidbody.rotation,
-            targetRotation,
-            _turnSpeed * Time.fixedDeltaTime);
-        _rigidbody.MoveRotation(nextRotation);
+        lifecycle = GetComponent<PlayerLifecycleAdapter>() ?? gameObject.AddComponent<PlayerLifecycleAdapter>();
+        lifecycle.ConfigureGroundTag(groundTag);
+        combatAdapter = new PlayerCombatAdapter(attack.WeaponPort);
+        controller = new PurePlayerController(
+            new PlayerMovementSettings(
+                _moveSpeed,
+                _jumpSpeed,
+                _turnSpeed,
+                _acceleeration,
+                _deceleration,
+                moveAnimationThreshold,
+                animationController.JumpDuration),
+            new PlayerCombatSettings(
+                attack.ConfiguredDamage,
+                attack.AttackDuration,
+                attack.DamageTime,
+                attack.DamageActiveTime,
+                healthCompatibility.HitRecoveryTime),
+            healthCompatibility.ConfiguredMaximumHealth,
+            ApplicationBootstrap.Ensure().RuntimeGate,
+            new PlayerMotorAdapter(_rigidbody),
+            animationController,
+            healthCompatibility.HealthPresentation,
+            combatAdapter);
+
+        lifecycle.InputSampled += controller.SampleInput;
+        lifecycle.TickRequested += controller.Tick;
+        lifecycle.FixedTickRequested += controller.FixedTick;
+        lifecycle.GroundedChanged += controller.SetGrounded;
+        controller.Died += HandleDied;
     }
 
-    private void QueueJump()
+    internal void TakeDamage(int damage)
     {
-        if (!Input.GetKeyDown(KeyCode.Space) || !_isGrounded)
-        {
-            return;
-        }
-
-        _shouldJump = true;
-        _isGrounded = false;
-        animationController?.TryPlayJump();
+        InitializeIfNeeded();
+        controller?.TakeDamage(damage);
     }
 
-    private void ApplyJump()
+    internal void RestoreHealth(int health)
     {
-        if (!_shouldJump)
-        {
-            return;
-        }
-
-        _rigidbody.AddForce(Vector3.up * _jumpSpeed, ForceMode.Impulse);
-        _shouldJump = false;
+        InitializeIfNeeded();
+        controller?.RestoreHealth(health);
     }
 
-    private void OnCollisionEnter(Collision collision)
+    internal void CancelAttack()
     {
-        SetGroundedFromCollision(collision, true);
+        InitializeIfNeeded();
+        controller?.CancelAttack();
     }
 
-    private void OnCollisionStay(Collision collision)
+    private void HandleDied()
     {
-        SetGroundedFromCollision(collision, true);
-    }
-
-    private void OnCollisionExit(Collision collision)
-    {
-        SetGroundedFromCollision(collision, false);
-    }
-
-    private void SetGroundedFromCollision(Collision collision, bool grounded)
-    {
-        if (collision.gameObject.CompareTag(groundTag))
-        {
-            _isGrounded = grounded;
-        }
+        healthCompatibility?.NotifyDied();
     }
 }

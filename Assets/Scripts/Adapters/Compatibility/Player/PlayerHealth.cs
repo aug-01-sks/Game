@@ -1,13 +1,9 @@
 using System;
-using System.Collections;
-using Rpg.Models;
+using Rpg.Contracts;
 using UnityEngine;
 
-/// <summary>
-/// 玩家生命值 Controller。数据由 HealthModel 保存，画面交给 HealthBar 和动画 View。
-/// 保留原类名以维持 BattleScene 的脚本引用。
-/// </summary>
-public class PlayerHealth : MonoBehaviour
+/// <summary>Serialized Player health facade retained for scene, save, and old Enemy compatibility.</summary>
+public class PlayerHealth : MonoBehaviour, IDamageReceiver
 {
     public event Action Died;
 
@@ -20,88 +16,40 @@ public class PlayerHealth : MonoBehaviour
     [SerializeField] private CharacterAnimationController animationController;
     [SerializeField] private PlayerAttackDamage playerAttack;
 
-    private HealthModel healthModel;
-    private bool isHitLocked;
+    private PlayerController compatibilityController;
 
-    public int CurrentHealth => healthModel != null ? healthModel.Current : maxHealth;
-    public int MaxHealth => healthModel != null ? healthModel.Max : maxHealth;
-    public bool IsHit => isHitLocked;
-    public bool IsDead => healthModel != null && healthModel.IsDead;
+    public int CurrentHealth => compatibilityController != null ? compatibilityController.CurrentHealth : maxHealth;
+    public int MaxHealth => compatibilityController != null ? compatibilityController.MaximumHealth : maxHealth;
+    public bool IsHit => compatibilityController != null && compatibilityController.IsHitLocked;
+    public bool IsDead => compatibilityController != null && compatibilityController.IsDead;
+
+    internal int ConfiguredMaximumHealth => maxHealth;
+    internal float HitRecoveryTime => hitRecoveryTime;
+    internal IHealthPresentation HealthPresentation => healthBar;
 
     private void Awake()
     {
-        animationController ??= GetComponent<CharacterAnimationController>();
-        playerAttack ??= GetComponent<PlayerAttackDamage>();
-
-        healthModel = new HealthModel(maxHealth);
-        healthModel.Changed += HandleHealthChanged;
-        healthModel.Died += HandleDeath;
+        ResolveReferences();
+        compatibilityController?.InitializeIfNeeded();
     }
 
-    private void Start()
+    internal void ResolveReferences()
     {
-        HandleHealthChanged(healthModel.Current, healthModel.Max);
-    }
-
-    private void OnDestroy()
-    {
-        if (healthModel == null)
-        {
-            return;
-        }
-
-        healthModel.Changed -= HandleHealthChanged;
-        healthModel.Died -= HandleDeath;
+        compatibilityController ??= GetComponent<PlayerController>();
     }
 
     public void TakeDamage(int damage)
     {
-        if (IsDead || isHitLocked || damage <= 0)
-        {
-            return;
-        }
-
-        playerAttack?.CancelAttack();
-
-        if (!healthModel.TakeDamage(damage))
-        {
-            return;
-        }
-
-        Debug.Log($"玩家受到 {damage} 点伤害，剩余生命：{healthModel.Current}");
-
-        if (!healthModel.IsDead)
-        {
-            animationController?.TryPlayHit();
-            StartCoroutine(ReleaseHitLock());
-        }
+        compatibilityController?.TakeDamage(damage);
     }
 
     public void RestoreHealth(int health)
     {
-        StopAllCoroutines();
-        isHitLocked = false;
-        healthModel.Restore(health);
+        compatibilityController?.RestoreHealth(health);
     }
 
-    private IEnumerator ReleaseHitLock()
+    internal void NotifyDied()
     {
-        isHitLocked = true;
-        yield return new WaitForSeconds(Mathf.Max(0f, hitRecoveryTime));
-        isHitLocked = false;
-    }
-
-    private void HandleHealthChanged(int current, int max)
-    {
-        healthBar?.Render(current, max);
-    }
-
-    private void HandleDeath()
-    {
-        isHitLocked = false;
-        playerAttack?.CancelAttack();
-        animationController?.PlayDeath();
-        Debug.Log("玩家死亡");
         Died?.Invoke();
     }
 }

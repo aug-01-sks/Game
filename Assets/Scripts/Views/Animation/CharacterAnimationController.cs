@@ -1,17 +1,8 @@
-using System.Collections;
+using Rpg.Contracts;
 using UnityEngine;
 
-public enum CharacterAnimationPriority
-{
-    Locomotion = 0,
-    Jump = 10,
-    Attack = 20,
-    Hit = 30,
-    Death = 100
-}
-
 [DisallowMultipleComponent]
-public sealed class CharacterAnimationController : MonoBehaviour
+public sealed class CharacterAnimationController : MonoBehaviour, ICharacterPresentation
 {
     [SerializeField] private Animator animator;
 
@@ -42,18 +33,17 @@ public sealed class CharacterAnimationController : MonoBehaviour
 
     [Header("Lock Durations")]
     [SerializeField] private float jumpDuration = 0.8f;
+#pragma warning disable 0414 // Existing scene fields retained while pure models own action timing.
     [SerializeField] private float attackDuration = 0.8f;
     [SerializeField] private float hitDuration = 0.6f;
+#pragma warning restore 0414
     [SerializeField] private float crossFadeTime = 0.1f;
 
-    private CharacterAnimationPriority currentPriority;
-    private Coroutine releaseCoroutine;
     private int currentStateHash;
     private bool isDead;
 
-    public bool IsLocked => currentPriority > CharacterAnimationPriority.Locomotion;
-    public bool IsPlayingHit => currentPriority == CharacterAnimationPriority.Hit;
     public bool IsDead => isDead;
+    public float JumpDuration => jumpDuration;
 
     private void Awake()
     {
@@ -68,69 +58,71 @@ public sealed class CharacterAnimationController : MonoBehaviour
         }
     }
 
+    public void PresentLocomotion(bool moving)
+    {
+        if (!isDead)
+        {
+            PlayState(moving ? moveState : idleState, false);
+        }
+    }
+
+    public void PresentAction(CharacterPresentationState state)
+    {
+        if (isDead && state != CharacterPresentationState.Death)
+        {
+            return;
+        }
+
+        switch (state)
+        {
+            case CharacterPresentationState.Jump:
+                PlayState(jumpState, true);
+                break;
+            case CharacterPresentationState.Attack:
+                PlayState(attackState, true);
+                break;
+            case CharacterPresentationState.Hit:
+                PlayState(hitState, true);
+                break;
+            case CharacterPresentationState.Death:
+                isDead = true;
+                PlayState(deathState, true);
+                break;
+            default:
+                PresentLocomotion(false);
+                break;
+        }
+    }
+
     public void SetLocomotion(bool isMoving)
     {
-        if (isDead || IsLocked)
-            return;
-        PlayState(isMoving ? moveState : idleState, false);
+        PresentLocomotion(isMoving);
     }
 
     public bool TryPlayJump()
     {
-        return TryPlayLocked(jumpState, CharacterAnimationPriority.Jump, jumpDuration);
+        if (isDead) return false;
+        PresentAction(CharacterPresentationState.Jump);
+        return true;
     }
 
     public bool TryPlayAttack()
     {
-        return TryPlayLocked(attackState, CharacterAnimationPriority.Attack, attackDuration);
+        if (isDead) return false;
+        PresentAction(CharacterPresentationState.Attack);
+        return true;
     }
 
     public bool TryPlayHit()
     {
-        return TryPlayLocked(hitState, CharacterAnimationPriority.Hit, hitDuration);
+        if (isDead) return false;
+        PresentAction(CharacterPresentationState.Hit);
+        return true;
     }
 
     public void PlayDeath()
     {
-        if (isDead)
-            return;
-        isDead = true;
-        StopReleaseCoroutine();
-        currentPriority = CharacterAnimationPriority.Death;
-        PlayState(deathState, true);
-    }
-
-    private bool TryPlayLocked(string stateName, CharacterAnimationPriority priority, float duration)
-    {
-        if (isDead || string.IsNullOrWhiteSpace(stateName))
-            return false;
-        if (priority < currentPriority)
-            return false;
-
-        StopReleaseCoroutine();
-        currentPriority = priority;
-        PlayState(stateName, true);
-        releaseCoroutine = StartCoroutine(ReleaseAfter(duration, priority));
-        return true;
-    }
-
-    private IEnumerator ReleaseAfter(float duration, CharacterAnimationPriority owner)
-    {
-        yield return new WaitForSeconds(Mathf.Max(0f, duration));
-        if (currentPriority == owner)
-        {
-            currentPriority = CharacterAnimationPriority.Locomotion;
-        }
-        releaseCoroutine = null;
-    }
-
-    private void StopReleaseCoroutine()
-    {
-        if (releaseCoroutine == null)
-            return;
-
-        StopCoroutine(releaseCoroutine);
-        releaseCoroutine = null;
+        PresentAction(CharacterPresentationState.Death);
     }
 
     private void PlayState(string stateName, bool restart)

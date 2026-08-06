@@ -1,10 +1,11 @@
 using System;
+using Rpg.Contracts;
 using Rpg.Models;
 using UnityEngine;
 
 [DisallowMultipleComponent]
 [RequireComponent(typeof(EnemyAnimationController))]
-public class Enemy : MonoBehaviour
+public class Enemy : MonoBehaviour, IDamageReceiver
 {
     public event Action Died;
 

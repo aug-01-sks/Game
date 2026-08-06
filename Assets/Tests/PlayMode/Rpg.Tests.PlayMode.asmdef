@@ -2,7 +2,8 @@
     "name": "Rpg.Tests.PlayMode",
     "rootNamespace": "Rpg.Tests.PlayMode",
     "references": [
-        "GUID:bf2f868dd990492bae4cbc1122e19121"
+        "GUID:bf2f868dd990492bae4cbc1122e19121",
+        "GUID:5fd6767f5ead49009eeb7b2f66b33642"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

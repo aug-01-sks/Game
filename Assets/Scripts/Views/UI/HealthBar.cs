@@ -1,10 +1,11 @@
+using Rpg.Contracts;
 using UnityEngine;
 using UnityEngine.UI;
 
 /// <summary>
 /// 生命值 View。保留原类名以维持场景序列化引用。
 /// </summary>
-public class HealthBar : MonoBehaviour
+public class HealthBar : MonoBehaviour, IHealthPresentation
 {
     [SerializeField] private Slider healthSlider;
     [SerializeField] private Canvas healthCanvas;
