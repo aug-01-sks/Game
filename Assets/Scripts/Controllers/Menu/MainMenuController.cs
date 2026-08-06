@@ -1,3 +1,5 @@
+using Rpg.Models;
+using Rpg.Services;
 using UnityEngine;
 
 /// <summary>
@@ -8,12 +10,14 @@ public class MainMenuController : MonoBehaviour
     private MainMenuView view;
     private GameSaveService saveService;
     private SceneService sceneService;
+    private GameSessionModel session;
     private bool initialized;
 
     public void Initialize(
         MainMenuView menuView,
         GameSaveService gameSaveService,
-        SceneService gameSceneService)
+        SceneService gameSceneService,
+        GameSessionModel gameSession = null)
     {
         if (initialized)
         {
@@ -23,6 +27,7 @@ public class MainMenuController : MonoBehaviour
         view = menuView;
         saveService = gameSaveService;
         sceneService = gameSceneService;
+        session = gameSession ?? LegacyGameSession.Current;
 
         view.StartRequested += StartGame;
         view.ContinueRequested += ContinueGame;
@@ -49,7 +54,7 @@ public class MainMenuController : MonoBehaviour
 
     public void StartGame()
     {
-        GameSessionModel.RequestNewGame();
+        session.RequestNewGame();
         saveService.DeleteSave();
         Time.timeScale = 1f;
         sceneService.LoadBattle();
@@ -63,7 +68,7 @@ public class MainMenuController : MonoBehaviour
             return;
         }
 
-        GameSessionModel.RequestContinue();
+        session.RequestContinue();
         Time.timeScale = 1f;
         sceneService.LoadBattle();
     }

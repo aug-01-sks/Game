@@ -1,4 +1,5 @@
 using System;
+using Rpg.Models;
 using UnityEngine;
 
 [DisallowMultipleComponent]

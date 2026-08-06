@@ -1,5 +1,7 @@
 using System.Collections;
 using Rpg.Contracts;
+using Rpg.Models;
+using Rpg.Services;
 using UnityEngine;
 
 /// <summary>
@@ -13,6 +15,7 @@ public class BattleGameFlowController : MonoBehaviour
     private BattleResultView resultView;
     private GameSaveService saveService;
     private SceneService sceneService;
+    private GameSessionModel session;
 
     private bool initialized;
     private bool isPaused;
@@ -24,7 +27,8 @@ public class BattleGameFlowController : MonoBehaviour
         PauseMenuView battlePauseView,
         BattleResultView battleResultView,
         GameSaveService gameSaveService,
-        SceneService gameSceneService)
+        SceneService gameSceneService,
+        GameSessionModel gameSession = null)
     {
         if (initialized)
         {
@@ -37,6 +41,7 @@ public class BattleGameFlowController : MonoBehaviour
         resultView = battleResultView;
         saveService = gameSaveService;
         sceneService = gameSceneService;
+        session = gameSession ?? LegacyGameSession.Current;
 
         playerHealth.Died += ShowDefeat;
         enemy.Died += ShowVictory;
@@ -59,8 +64,10 @@ public class BattleGameFlowController : MonoBehaviour
 
         yield return null;
 
-        if (GameSessionModel.ConsumeLoadMode() == BattleLoadMode.Continue &&
-            saveService.TryLoad(out BattleSaveData data))
+        if (session.ConsumeLoadMode() == BattleLoadMode.Continue &&
+            saveService.TryLoad(
+                new ActorHealthLimits(playerHealth.MaxHealth, enemy.MaxHealth),
+                out BattleSnapshot data))
         {
             RestoreBattle(data);
         }
@@ -113,7 +120,7 @@ public class BattleGameFlowController : MonoBehaviour
     public void RetryBattle()
     {
         ResumeTime();
-        GameSessionModel.RequestNewGame();
+        session.RequestNewGame();
         sceneService.LoadBattle();
     }
 
@@ -215,70 +222,82 @@ public class BattleGameFlowController : MonoBehaviour
             return false;
         }
 
-        BattleSaveData data = new BattleSaveData
-        {
-            version = GameSaveService.CurrentVersion,
-            sceneName = GameSceneIds.Battle.Value,
-            player = CreateActorData(playerHealth.transform, playerHealth.CurrentHealth),
-            enemy = CreateActorData(enemy.transform, enemy.CurrentHealth)
-        };
+        BattleSnapshot data = new BattleSnapshot(
+            GameSceneIds.Battle.Value,
+            CreateActorData(playerHealth.transform, playerHealth.CurrentHealth),
+            CreateActorData(enemy.transform, enemy.CurrentHealth));
 
         return saveService.Save(data);
     }
 
-    private static ActorSaveData CreateActorData(Transform actor, int health)
+    private static ActorSnapshot CreateActorData(Transform actor, int health)
     {
-        return new ActorSaveData
-        {
-            position = actor.position,
-            rotation = actor.rotation,
-            health = health
-        };
+        Vector3 position = actor.position;
+        Quaternion rotation = actor.rotation;
+        return new ActorSnapshot(
+            new PoseSnapshot(
+                new VectorValue(position.x, position.y, position.z),
+                new RotationValue(rotation.x, rotation.y, rotation.z, rotation.w)),
+            health);
     }
 
-    private void RestoreBattle(BattleSaveData data)
+    private void RestoreBattle(BattleSnapshot data)
     {
-        if (data == null || data.player == null || data.enemy == null)
+        if (data == null || data.Player == null || data.Enemy == null)
         {
             return;
         }
 
-        RestorePlayer(data.player);
-        RestoreEnemy(data.enemy);
+        RestorePlayer(data.Player);
+        RestoreEnemy(data.Enemy);
         Physics.SyncTransforms();
     }
 
-    private void RestorePlayer(ActorSaveData data)
+    private void RestorePlayer(ActorSnapshot data)
     {
+        Vector3 position = ToUnityVector(data.Pose.Position);
+        Quaternion rotation = ToUnityRotation(data.Pose.Rotation);
         Rigidbody playerBody = playerHealth.GetComponent<Rigidbody>();
         if (playerBody != null)
         {
-            playerBody.position = data.position;
-            playerBody.rotation = data.rotation;
+            playerBody.position = position;
+            playerBody.rotation = rotation;
             playerBody.velocity = Vector3.zero;
             playerBody.angularVelocity = Vector3.zero;
         }
         else
         {
-            playerHealth.transform.SetPositionAndRotation(data.position, data.rotation);
+            playerHealth.transform.SetPositionAndRotation(position, rotation);
         }
 
-        playerHealth.RestoreHealth(data.health);
+        playerHealth.RestoreHealth(data.Health);
     }
 
-    private void RestoreEnemy(ActorSaveData data)
+    private void RestoreEnemy(ActorSnapshot data)
     {
+        Vector3 position = ToUnityVector(data.Pose.Position);
+        Quaternion rotation = ToUnityRotation(data.Pose.Rotation);
         EnemyStateMachine enemyAI = enemy.GetComponent<EnemyStateMachine>();
         if (enemyAI != null)
         {
-            enemyAI.RestorePose(data.position, data.rotation);
+            enemyAI.RestorePose(position, rotation);
         }
         else
         {
-            enemy.transform.SetPositionAndRotation(data.position, data.rotation);
+            enemy.transform.SetPositionAndRotation(position, rotation);
         }
 
-        enemy.RestoreHealth(data.health);
+        enemy.RestoreHealth(data.Health);
+    }
+
+    private static Vector3 ToUnityVector(VectorValue value)
+    {
+        return new Vector3(value.X, value.Y, value.Z);
+    }
+
+    private static Quaternion ToUnityRotation(RotationValue value)
+    {
+        return new Quaternion(value.X, value.Y, value.Z, value.W);
     }
 
     private static void ResumeTime()

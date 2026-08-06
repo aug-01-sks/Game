@@ -1,4 +1,6 @@
 using Rpg.Contracts;
+using Rpg.Models;
+using Rpg.Services;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -49,6 +51,7 @@ public sealed class BattleSceneBootstrap : MonoBehaviour
             pauseView,
             resultView,
             new GameSaveService(),
-            new SceneService());
+            new SceneService(),
+            LegacyGameSession.Current);
     }
 }

@@ -1,88 +1,214 @@
 using System;
 using System.IO;
+using Rpg.Infrastructure.Persistence;
+using Rpg.Models;
 using UnityEngine;
 
-/// <summary>
-/// 只负责 BattleSaveData 与磁盘 JSON 之间的转换。
-/// </summary>
-public sealed class GameSaveService
+namespace Rpg.Services
 {
-    public const int CurrentVersion = 1;
-    private const string SaveFileName = "battle-save.json";
-
-    public string SavePath => Path.Combine(Application.persistentDataPath, SaveFileName);
-
-    public bool Save(BattleSaveData data)
+    public interface ISaveFileSystem
     {
-        if (!IsValid(data))
-        {
-            Debug.LogError("保存失败：存档数据不完整。");
-            return false;
-        }
-
-        try
-        {
-            data.version = CurrentVersion;
-            File.WriteAllText(SavePath, JsonUtility.ToJson(data, true));
-            return true;
-        }
-        catch (Exception exception)
-        {
-            Debug.LogError("保存游戏失败：" + exception.Message);
-            return false;
-        }
+        bool Exists(string path);
+        string ReadAllText(string path);
+        void WriteAllText(string path, string contents);
+        void Move(string source, string destination);
+        void Replace(string source, string destination);
+        void Delete(string path);
     }
 
-    public bool TryLoad(out BattleSaveData data)
+    public interface ISaveJsonSerializer
     {
-        data = null;
+        string Serialize(V1BattleSaveRecord record, bool prettyPrint);
+        bool TryDeserialize(string json, out V1BattleSaveRecord record);
+    }
 
-        if (!File.Exists(SavePath))
+    public interface ISaveLog
+    {
+        void Error(string message);
+    }
+
+    public sealed class SystemSaveFileSystem : ISaveFileSystem
+    {
+        public bool Exists(string path) => File.Exists(path);
+        public string ReadAllText(string path) => File.ReadAllText(path);
+        public void WriteAllText(string path, string contents) => File.WriteAllText(path, contents);
+        public void Move(string source, string destination) => File.Move(source, destination);
+        public void Replace(string source, string destination) => File.Replace(source, destination, null);
+        public void Delete(string path) => File.Delete(path);
+    }
+
+    public sealed class UnitySaveJsonSerializer : ISaveJsonSerializer
+    {
+        public string Serialize(V1BattleSaveRecord record, bool prettyPrint)
         {
-            return false;
+            return JsonUtility.ToJson(record, prettyPrint);
         }
 
-        try
+        public bool TryDeserialize(string json, out V1BattleSaveRecord record)
         {
-            data = JsonUtility.FromJson<BattleSaveData>(File.ReadAllText(SavePath));
-            if (!IsValid(data) || data.version != CurrentVersion)
+            record = null;
+            if (!V1BattleSaveJsonShapeValidator.IsComplete(json))
             {
-                data = null;
                 return false;
             }
 
-            return true;
-        }
-        catch (Exception exception)
-        {
-            Debug.LogError("读取存档失败：" + exception.Message);
-            data = null;
-            return false;
-        }
-    }
-
-    public bool HasSave()
-    {
-        return TryLoad(out _);
-    }
-
-    public void DeleteSave()
-    {
-        try
-        {
-            if (File.Exists(SavePath))
+            try
             {
-                File.Delete(SavePath);
+                record = JsonUtility.FromJson<V1BattleSaveRecord>(json);
+                return record != null;
+            }
+            catch (Exception)
+            {
+                record = null;
+                return false;
             }
         }
-        catch (Exception exception)
+    }
+
+    public sealed class UnitySaveLog : ISaveLog
+    {
+        public void Error(string message)
         {
-            Debug.LogError("删除存档失败：" + exception.Message);
+            Debug.LogError(message);
         }
     }
 
-    private static bool IsValid(BattleSaveData data)
+    /// <summary>
+    /// 在 battle snapshot 与磁盘上的 v1 JSON 之间提供验证、映射和原子替换。
+    /// </summary>
+    public sealed class GameSaveService
     {
-        return data != null && data.player != null && data.enemy != null;
+        public const int CurrentVersion = V1BattleSaveMapper.CurrentVersion;
+        private const string SaveFileName = "battle-save.json";
+
+        private readonly ISaveFileSystem fileSystem;
+        private readonly ISaveJsonSerializer serializer;
+        private readonly ISaveLog log;
+
+        public GameSaveService()
+            : this(
+                Path.Combine(Application.persistentDataPath, SaveFileName),
+                new SystemSaveFileSystem(),
+                new UnitySaveJsonSerializer(),
+                new UnitySaveLog())
+        {
+        }
+
+        public GameSaveService(
+            string savePath,
+            ISaveFileSystem fileSystem,
+            ISaveJsonSerializer serializer,
+            ISaveLog log)
+        {
+            if (string.IsNullOrWhiteSpace(savePath))
+            {
+                throw new ArgumentException("A save path is required.", nameof(savePath));
+            }
+
+            SavePath = savePath;
+            this.fileSystem = fileSystem ?? throw new ArgumentNullException(nameof(fileSystem));
+            this.serializer = serializer ?? throw new ArgumentNullException(nameof(serializer));
+            this.log = log ?? throw new ArgumentNullException(nameof(log));
+        }
+
+        public string SavePath { get; }
+
+        public bool Save(BattleSnapshot snapshot)
+        {
+            if (!V1BattleSaveMapper.TryToRecord(snapshot, out V1BattleSaveRecord record))
+            {
+                log.Error("保存失败：存档数据不完整。");
+                return false;
+            }
+
+            string temporaryPath = SavePath + ".tmp";
+            try
+            {
+                TryDelete(temporaryPath);
+                fileSystem.WriteAllText(temporaryPath, serializer.Serialize(record, true));
+
+                if (fileSystem.Exists(SavePath))
+                {
+                    fileSystem.Replace(temporaryPath, SavePath);
+                }
+                else
+                {
+                    fileSystem.Move(temporaryPath, SavePath);
+                }
+
+                return true;
+            }
+            catch (Exception exception)
+            {
+                log.Error("保存游戏失败：" + exception.Message);
+                return false;
+            }
+            finally
+            {
+                TryDelete(temporaryPath);
+            }
+        }
+
+        public bool TryLoad(out BattleSnapshot snapshot)
+        {
+            return TryLoad(ActorHealthLimits.Conservative, out snapshot);
+        }
+
+        public bool TryLoad(ActorHealthLimits healthLimits, out BattleSnapshot snapshot)
+        {
+            snapshot = null;
+            if (!fileSystem.Exists(SavePath))
+            {
+                return false;
+            }
+
+            try
+            {
+                string json = fileSystem.ReadAllText(SavePath);
+                return serializer.TryDeserialize(json, out V1BattleSaveRecord record) &&
+                       V1BattleSaveMapper.TryToSnapshot(record, healthLimits, out snapshot);
+            }
+            catch (Exception exception)
+            {
+                log.Error("读取存档失败：" + exception.Message);
+                snapshot = null;
+                return false;
+            }
+        }
+
+        public bool HasSave()
+        {
+            return TryLoad(out _);
+        }
+
+        public void DeleteSave()
+        {
+            try
+            {
+                if (fileSystem.Exists(SavePath))
+                {
+                    fileSystem.Delete(SavePath);
+                }
+            }
+            catch (Exception exception)
+            {
+                log.Error("删除存档失败：" + exception.Message);
+            }
+        }
+
+        private void TryDelete(string path)
+        {
+            try
+            {
+                if (fileSystem.Exists(path))
+                {
+                    fileSystem.Delete(path);
+                }
+            }
+            catch (Exception exception)
+            {
+                log.Error("清理临时存档失败：" + exception.Message);
+            }
+        }
     }
 }

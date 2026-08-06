@@ -1,30 +1,56 @@
-public enum BattleLoadMode
+namespace Rpg.Models
 {
-    NewGame,
-    Continue
-}
-
-/// <summary>
-/// 跨场景保存本次运行所选择的进入战斗方式。
-/// </summary>
-public static class GameSessionModel
-{
-    private static BattleLoadMode pendingLoadMode = BattleLoadMode.NewGame;
-
-    public static void RequestNewGame()
+    public enum BattleLoadMode
     {
-        pendingLoadMode = BattleLoadMode.NewGame;
+        NewGame,
+        Continue
     }
 
-    public static void RequestContinue()
+    /// <summary>
+    /// Application scope 的会话状态。Bootstrap 应持有并在场景间共享同一实例。
+    /// </summary>
+    public sealed class GameSessionModel
     {
-        pendingLoadMode = BattleLoadMode.Continue;
+        private BattleLoadMode pendingLoadMode = BattleLoadMode.NewGame;
+
+        public BattleLoadMode PendingLoadMode => pendingLoadMode;
+
+        public void RequestNewGame()
+        {
+            pendingLoadMode = BattleLoadMode.NewGame;
+        }
+
+        public void RequestContinue()
+        {
+            pendingLoadMode = BattleLoadMode.Continue;
+        }
+
+        public BattleLoadMode ConsumeLoadMode()
+        {
+            BattleLoadMode result = pendingLoadMode;
+            pendingLoadMode = BattleLoadMode.NewGame;
+            return result;
+        }
+
+        public void ResetRuntimeState()
+        {
+            pendingLoadMode = BattleLoadMode.NewGame;
+        }
     }
 
-    public static BattleLoadMode ConsumeLoadMode()
+    /// <summary>
+    /// U2 兼容桥：让尚未迁移的旧场景组件共享一个实例，而不复制会话真源。
+    /// U3 的 ApplicationBootstrap 将接管该实例的所有权。
+    /// </summary>
+    public static class LegacyGameSession
     {
-        BattleLoadMode result = pendingLoadMode;
-        pendingLoadMode = BattleLoadMode.NewGame;
-        return result;
+        private static readonly GameSessionModel current = new GameSessionModel();
+
+        public static GameSessionModel Current => current;
+
+        public static void ResetRuntimeState()
+        {
+            current.ResetRuntimeState();
+        }
     }
 }

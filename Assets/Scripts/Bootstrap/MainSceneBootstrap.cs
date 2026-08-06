@@ -1,4 +1,6 @@
 using Rpg.Contracts;
+using Rpg.Models;
+using Rpg.Services;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -7,6 +9,12 @@ using UnityEngine.SceneManagement;
 /// </summary>
 public sealed class MainSceneBootstrap : MonoBehaviour
 {
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetRuntimeSession()
+    {
+        LegacyGameSession.ResetRuntimeState();
+    }
+
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
     private static void RegisterSceneLoadedHandler()
     {
@@ -28,6 +36,10 @@ public sealed class MainSceneBootstrap : MonoBehaviour
     {
         MainMenuView view = gameObject.AddComponent<MainMenuView>();
         MainMenuController controller = gameObject.AddComponent<MainMenuController>();
-        controller.Initialize(view, new GameSaveService(), new SceneService());
+        controller.Initialize(
+            view,
+            new GameSaveService(),
+            new SceneService(),
+            LegacyGameSession.Current);
     }
 }

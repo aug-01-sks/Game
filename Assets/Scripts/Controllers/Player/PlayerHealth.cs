@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using Rpg.Models;
 using UnityEngine;
 
 /// <summary>

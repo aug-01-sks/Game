@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "sceneName": "BattleScene",
+  "player": {
+    "position": { "x": 1.25, "y": 2.5, "z": -3.75 },
+    "rotation": { "x": 0.0, "y": 0.7071068, "z": 0.0, "w": 0.7071068 },
+    "health": 80
+  },
+  "enemy": {
+    "position": { "x": -4.5, "y": 0.25, "z": 6.75 },
+    "rotation": { "x": 0.0, "y": 0.0, "z": 0.0, "w": 1.0 },
+    "health": 45
+  }
+}
