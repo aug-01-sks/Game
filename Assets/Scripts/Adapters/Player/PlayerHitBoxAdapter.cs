@@ -10,7 +10,7 @@ namespace Rpg.Adapters.Player
     {
         public event Action<IDamageReceiver> TargetEntered;
 
-        // BattleScene serializes this exact legacy field name and value (damage: 20).
+        // BattleScene serializes this exact existing field name and value (damage: 20).
         [SerializeField] private int damage = 20;
         [SerializeField] private LayerMask enemyLayer;
 

@@ -32,32 +32,37 @@ namespace Rpg.Tests.EditMode.Architecture
             };
 
         private string projectRoot;
+        private IReadOnlyDictionary<string, AssemblyDefinition> runtimeDefinitions;
 
-        [SetUp]
+        [OneTimeSetUp]
         public void SetUp()
         {
             projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
+            runtimeDefinitions = LoadRuntimeAssemblyDefinitions();
         }
 
         [Test]
         public void RuntimeAssemblyGraph_IsAcyclicAndUsesOnlyAllowedLayerDependencies()
         {
-            IReadOnlyDictionary<string, AssemblyDefinition> definitions = LoadRuntimeAssemblyDefinitions();
+            Assert.That(
+                runtimeDefinitions.Keys,
+                Is.EquivalentTo(AllowedDependencies.Keys),
+                "Every first-party runtime layer must have exactly one target asmdef.");
 
-            IReadOnlyList<string> errors = ValidateGraph(definitions);
+            IReadOnlyList<string> errors = ValidateGraph(runtimeDefinitions);
 
             Assert.That(errors, Is.Empty, string.Join(Environment.NewLine, errors));
         }
 
         [TestCase("Rpg.Contracts", "Contracts")]
+        [TestCase("Rpg.Models", "Models")]
         [TestCase("Rpg.Controllers", "Controllers")]
         public void PureAssembly_HasNoEngineReferencesAndContainsNoUnityApiTokens(
             string assemblyName,
             string directoryName)
         {
-            IReadOnlyDictionary<string, AssemblyDefinition> definitions = LoadRuntimeAssemblyDefinitions();
-            Assert.That(definitions.ContainsKey(assemblyName), Is.True, assemblyName + ".asmdef was not found.");
-            Assert.That(definitions[assemblyName].NoEngineReferences, Is.True);
+            Assert.That(runtimeDefinitions.ContainsKey(assemblyName), Is.True, assemblyName + ".asmdef was not found.");
+            Assert.That(runtimeDefinitions[assemblyName].NoEngineReferences, Is.True);
 
             string purePath = Path.Combine(projectRoot, "Assets", "Scripts", directoryName);
             string[] forbiddenTokens = { "UnityEngine", "UnityEditor", "MonoBehaviour" };
@@ -77,6 +82,25 @@ namespace Rpg.Tests.EditMode.Architecture
             Assert.That(GameSceneIds.Main.Value, Is.EqualTo("Main"));
             Assert.That(GameSceneIds.Battle.Value, Is.EqualTo("BattleScene"));
             Assert.That(GameSceneIds.Main, Is.Not.EqualTo(GameSceneIds.Battle));
+        }
+
+        [Test]
+        public void MigrationCompatibilityScaffold_HasBeenRemoved()
+        {
+            Assert.That(
+                Directory.Exists(Path.Combine(projectRoot, "Assets", "Scripts", "Adapters", "Compatibility")),
+                Is.False);
+
+            foreach (string sourcePath in Directory.GetFiles(
+                         Path.Combine(projectRoot, "Assets", "Scripts"),
+                         "*.cs",
+                         SearchOption.AllDirectories))
+            {
+                Assert.That(
+                    File.ReadAllText(sourcePath),
+                    Does.Not.Contain("LegacyGameSession"),
+                    sourcePath + " still references the removed static session bridge.");
+            }
         }
 
         [Test]
@@ -124,6 +148,10 @@ namespace Rpg.Tests.EditMode.Architecture
                 string name = MatchRequired(json, "\\\"name\\\"\\s*:\\s*\\\"(?<value>[^\\\"]+)\\\"", asmdefPath);
                 if (!AllowedDependencies.ContainsKey(name))
                 {
+                    Assert.That(
+                        name.StartsWith("Rpg.", StringComparison.Ordinal),
+                        Is.False,
+                        $"Unexpected first-party runtime assembly: {name} ({asmdefPath})");
                     continue;
                 }
 
@@ -156,6 +184,12 @@ namespace Rpg.Tests.EditMode.Architecture
                     {
                         errors.Add($"Forbidden layer dependency: {definition.Name} -> {dependency}");
                     }
+                }
+
+                if (definition.References.Any(reference =>
+                        string.Equals(reference, "Assembly-CSharp", StringComparison.OrdinalIgnoreCase)))
+                {
+                    errors.Add($"Custom assembly must not reference Assembly-CSharp: {definition.Name}");
                 }
 
                 foreach (string unresolved in definition.References.Where(reference => reference.StartsWith("GUID:", StringComparison.Ordinal)))

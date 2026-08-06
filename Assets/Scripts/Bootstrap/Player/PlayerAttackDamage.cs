@@ -1,13 +1,13 @@
 using Rpg.Contracts;
 using UnityEngine;
 
-/// <summary>Serialized Player attack configuration retained as a compatibility facade.</summary>
+/// <summary>Serialized Player attack configuration used by the Player composition host.</summary>
 public class PlayerAttackDamage : MonoBehaviour
 {
     [SerializeField] private CharacterAnimationController animationController;
 
     [Header("Damage")]
-#pragma warning disable 0414 // Serialized compatibility pin; live damage comes from the weapon component.
+#pragma warning disable 0414 // Existing serialized pin; live damage comes from the weapon component.
     [SerializeField] private int attackDamage = 20;
 #pragma warning restore 0414
 

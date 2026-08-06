@@ -1,5 +1,4 @@
 using Rpg.Contracts;
-using Rpg.Models.Enemy;
 using UnityEngine;
 
 namespace Rpg.Adapters.Enemy

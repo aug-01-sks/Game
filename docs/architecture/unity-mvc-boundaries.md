@@ -1,10 +1,10 @@
-# Unity MVC assembly boundaries
+# Unity 严格 MVC 边界
 
-This document defines the target dependency direction for first-party runtime code. It is an architectural contract, not a claim that every legacy script has already moved into a custom assembly. At the U1 baseline only `Rpg.Contracts` and the two test assemblies exist; the remaining runtime code still compiles in Unity's predefined assembly while later units migrate it.
+本项目采用 layer-first 目录：顶层固定为 `Contracts`、`Models`、`Controllers`、`Views`、`Adapters`、`Infrastructure`、`Services` 和 `Bootstrap`，Player、Enemy、Battle 等功能名称只作为层内子目录。
 
-## Allowed dependency graph
+## 最终程序集图
 
-Dependencies point downward only:
+依赖只能向下：
 
 ```text
 Rpg.Contracts
@@ -14,38 +14,35 @@ Rpg.Views          -> Rpg.Contracts
 Rpg.Adapters       -> Rpg.Contracts
 Rpg.Infrastructure -> Rpg.Contracts, Rpg.Models
 Rpg.Services       -> Rpg.Contracts, Rpg.Models, Rpg.Infrastructure
-Rpg.Bootstrap      -> all concrete runtime assemblies
+Rpg.Bootstrap      -> 上述所有具体程序集
 ```
 
-`Rpg.Contracts`, `Rpg.Models`, and `Rpg.Controllers` must use `No Engine References`. Runtime assemblies must not form cycles. Project assembly references use asmdef GUIDs; tests may reference runtime assemblies but runtime assemblies never reference tests.
+`Rpg.Contracts`、`Rpg.Models`、`Rpg.Controllers` 开启 `No Engine References`。所有项目程序集引用使用 asmdef GUID；任何运行时程序集都不得引用 Unity 的预定义 `Assembly-CSharp`，也不得形成循环。
 
-## Ownership
+## 职责与所有权
 
-| Layer | Owns | Must not own |
+| 层 | 负责 | 禁止 |
 | --- | --- | --- |
-| Contracts | Engine-neutral scene IDs, small value types, capability ports, read-only runtime gate | Unity types, concrete implementations, orchestration |
-| Models | Domain state, rules, snapshots | Unity API, persistence records, scene lifecycle |
-| Controllers | Pure use-case coordination between intents, Models, and ports | `MonoBehaviour`, frame callbacks, input polling, Unity components |
-| Views | UI and world presentation | Use-case state transitions, platform services |
-| Adapters | Input, physics, collision, NavMesh, Unity frame/lifecycle callbacks | Domain policy |
-| Infrastructure | Persistence records and low-level runtime facilities | UI or use-case orchestration |
-| Services | Scene, time, cursor, exit, save and application-facing platform operations | Unity presentation |
-| Bootstrap | Application/scene composition, subscription and disposal | Reusable domain rules |
+| Contracts | 引擎无关值类型、意图与能力端口、运行门 | Unity 类型、具体实现、业务编排 |
+| Models | 状态、规则、战斗快照 | Unity API、场景生命周期、持久化记录 |
+| Controllers | 连接语义意图、Model 与端口的纯 C# 用例 | `MonoBehaviour`、输入轮询、组件与静态 Unity API |
+| Views | UI、动画和世界呈现 | 用例状态迁移、平台服务 |
+| Adapters | 输入、物理、碰撞、NavMesh、帧回调 | 业务策略和具体 Controller |
+| Infrastructure | v1 持久化记录、验证和映射 | UI、场景编排 |
+| Services | Scene、Time、Cursor、退出与存档能力 | 角色表现 |
+| Bootstrap | Application/Scene scope 的组装、订阅和释放 | 可复用领域规则 |
 
-## U1 contracts and compatibility
+场景中保留的 `PlayerController`、`PlayerHealth`、`PlayerAttackDamage`、`Enemy`、`EnemyStateMachine` 是序列化组合宿主，因此位于 `Bootstrap/Player` 与 `Bootstrap/Enemy`。旧类名与序列化字段暂不美化，原 `.meta` GUID 保持不变；它们只负责把 Views、Adapters 和纯 Controller 组装起来。原 `Adapters/Compatibility` 迁移目录及两个未使用 actor bridge 已删除。
 
-- `Rpg.Contracts` is auto-referenced during migration and has `No Engine References` enabled.
-- `SceneId` and `GameSceneIds` are the canonical, engine-neutral names for `Main` and `BattleScene`.
-- `IRuntimeGate` exposes only the permission pure use cases need to observe. The Unity boundary will own the policy that opens or closes it in later units.
-- All first-party callers use `GameSceneIds`. The obsolete `Core/GameSceneNames.cs` bridge and its `.meta` were removed only after a full-project name/GUID zero-reference audit.
+## 生命周期协议
 
-## Enforcement
+- `ApplicationBootstrap` 是唯一 application scope owner，持有 `GameSessionModel` 和共享 Services，并通过 `DontDestroyOnLoad` 跨场景存活。
+- `SubsystemRegistration` 清除静态 owner，并重置仍存活 owner 的 session，兼容关闭 Domain Reload 的 Play。
+- `MainSceneBootstrap` 与 `BattleSceneBootstrap` 只拥有当前 scene scope；重复加载前先检查已有实例，销毁时幂等退订 Controller。
+- Battle Continue 固定执行 Validate → Prepare both actors → Commit both actors → `Physics.SyncTransforms` → Enable runtime gate。任一前置或提交失败都重新加载 NewGame，不暴露半恢复状态。
 
-`Assets/Tests/EditMode/Architecture/AssemblyBoundaryTests.cs` parses project asmdefs and rejects:
+## 序列化与验证
 
-- cycles;
-- dependencies not listed above, including reverse dependencies into Controllers, Views, Adapters, Services, Infrastructure, or Bootstrap;
-- unresolved GUID-form project references;
-- loss of `No Engine References` or Unity API tokens in Contracts.
+`SceneSerializationTests` 固定检查两场景、Build Settings 顺序、活动脚本 GUID、Inspector 关键值及第三方 Prefab overrides。`AssemblyBoundaryTests` 要求八个目标 runtime asmdef 恰好存在、依赖无环且纯层不含 Unity API；还会拒绝旧 Compatibility 目录和 `LegacyGameSession` 引用。
 
-Serialization is a separate boundary. Existing scene-bound `MonoBehaviour` class names, script `.meta` GUIDs, Inspector data, and third-party Prefab overrides remain unchanged until a later migration unit explicitly rebinds and verifies them. The exact U1 characterization is recorded in `unity-mvc-migration-baseline.md`.
+移动已序列化 `MonoBehaviour` 时，`.cs` 与 `.meta` 必须作为原子单元处理。脚本 GUID、字段名和值不变并不等价于 Unity 已完成重导入；Unity 被占用时，Missing Script、Domain Reload 开/关流程和 Player smoke 必须明确保留为待验证门。

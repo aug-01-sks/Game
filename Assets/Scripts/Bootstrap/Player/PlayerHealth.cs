@@ -2,7 +2,7 @@ using System;
 using Rpg.Contracts;
 using UnityEngine;
 
-/// <summary>Serialized Player health facade retained for scene, save, and old Enemy compatibility.</summary>
+/// <summary>Serialized Player health boundary retained for scene, save, and Enemy damage ports.</summary>
 public class PlayerHealth : MonoBehaviour, IDamageReceiver
 {
     public event Action Died;
@@ -16,12 +16,12 @@ public class PlayerHealth : MonoBehaviour, IDamageReceiver
     [SerializeField] private CharacterAnimationController animationController;
     [SerializeField] private PlayerAttackDamage playerAttack;
 
-    private PlayerController compatibilityController;
+    private PlayerController playerController;
 
-    public int CurrentHealth => compatibilityController != null ? compatibilityController.CurrentHealth : maxHealth;
-    public int MaxHealth => compatibilityController != null ? compatibilityController.MaximumHealth : maxHealth;
-    public bool IsHit => compatibilityController != null && compatibilityController.IsHitLocked;
-    public bool IsDead => compatibilityController != null && compatibilityController.IsDead;
+    public int CurrentHealth => playerController != null ? playerController.CurrentHealth : maxHealth;
+    public int MaxHealth => playerController != null ? playerController.MaximumHealth : maxHealth;
+    public bool IsHit => playerController != null && playerController.IsHitLocked;
+    public bool IsDead => playerController != null && playerController.IsDead;
 
     internal int ConfiguredMaximumHealth => maxHealth;
     internal float HitRecoveryTime => hitRecoveryTime;
@@ -31,29 +31,29 @@ public class PlayerHealth : MonoBehaviour, IDamageReceiver
         get
         {
             ResolveReferences();
-            return compatibilityController != null && compatibilityController.IsOperational;
+            return playerController != null && playerController.IsOperational;
         }
     }
 
     private void Awake()
     {
         ResolveReferences();
-        compatibilityController?.InitializeIfNeeded();
+        playerController?.InitializeIfNeeded();
     }
 
     internal void ResolveReferences()
     {
-        compatibilityController ??= GetComponent<PlayerController>();
+        playerController ??= GetComponent<PlayerController>();
     }
 
     public void TakeDamage(int damage)
     {
-        compatibilityController?.TakeDamage(damage);
+        playerController?.TakeDamage(damage);
     }
 
     public void RestoreHealth(int health)
     {
-        compatibilityController?.RestoreHealth(health);
+        playerController?.RestoreHealth(health);
     }
 
     internal bool TryRestoreHealth(int health)
@@ -63,8 +63,8 @@ public class PlayerHealth : MonoBehaviour, IDamageReceiver
             return false;
         }
 
-        compatibilityController.RestoreHealth(health);
-        return compatibilityController.CurrentHealth == health;
+        playerController.RestoreHealth(health);
+        return playerController.CurrentHealth == health;
     }
 
     internal void NotifyDied()

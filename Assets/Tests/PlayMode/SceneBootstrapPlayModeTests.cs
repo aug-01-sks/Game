@@ -1,4 +1,3 @@
-using System;
 using System.Collections;
 using NUnit.Framework;
 using Rpg.Contracts;
@@ -23,9 +22,7 @@ namespace Rpg.Tests.PlayMode
 
         private static void AssertMainScope()
         {
-            Type bootstrapType = Type.GetType("MainSceneBootstrap, Assembly-CSharp");
-            Assert.That(bootstrapType, Is.Not.Null);
-            Assert.That(UnityEngine.Object.FindObjectsOfType(bootstrapType), Has.Length.EqualTo(1));
+            Assert.That(UnityEngine.Object.FindObjectsOfType<MainSceneBootstrap>(), Has.Length.EqualTo(1));
             Assert.That(CountNamedCanvases("MainMenuCanvas"), Is.EqualTo(1));
             Assert.That(UnityEngine.Object.FindObjectsOfType<EventSystem>(), Has.Length.EqualTo(1));
         }

@@ -4,7 +4,7 @@ using UnityEngine;
 using PurePlayerController = Rpg.Controllers.Player.PlayerController;
 
 /// <summary>
-/// Serialized compatibility host. It preserves the BattleScene binding while delegating all Player rules
+/// Serialized Player composition host. It preserves the BattleScene binding while delegating all Player rules
 /// to the pure Controller and all Unity callbacks/capabilities to Player adapters.
 /// </summary>
 [RequireComponent(typeof(Rigidbody))]
@@ -76,7 +76,7 @@ public class PlayerController : MonoBehaviour
         if (_rigidbody == null || animationController == null || attack == null ||
             healthCompatibility == null || attack.WeaponPort == null || healthCompatibility.HealthPresentation == null)
         {
-            Debug.LogError(name + " is missing a required Player MVC compatibility binding.", this);
+            Debug.LogError(name + " is missing a required Player MVC composition binding.", this);
             enabled = false;
             return;
         }

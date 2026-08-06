@@ -37,7 +37,7 @@ public sealed class BattleSceneBootstrap : MonoBehaviour
 
         if (player == null || enemy == null || enemyAI == null)
         {
-            Debug.LogError("BattleSceneBootstrap 找不到 PlayerHealth 或 Enemy。", this);
+            Debug.LogError("BattleSceneBootstrap 找不到 PlayerHealth、Enemy 或 EnemyStateMachine。", this);
             application.RuntimeGate.Close();
             enabled = false;
             return;

@@ -1,4 +1,3 @@
-using System;
 using System.Collections;
 using NUnit.Framework;
 using Rpg.Adapters.Player;
@@ -11,16 +10,13 @@ namespace Rpg.Tests.PlayMode
     public sealed class CombatAdaptersPlayModeTests
     {
         [Test]
-        public void CompatibilityHitBox_DeserializesInheritedDamageField()
+        public void SerializedWeaponHitBox_DeserializesInheritedDamageField()
         {
-            Type compatibilityType = Type.GetType("WeaponHitBoxDamage, Assembly-CSharp");
-            Assert.That(compatibilityType, Is.Not.Null);
-
-            var weapon = new GameObject("compatibility-hitbox-test");
-            Component component = weapon.AddComponent(compatibilityType);
+            var weapon = new GameObject("serialized-hitbox-test");
+            WeaponHitBoxDamage component = weapon.AddComponent<WeaponHitBoxDamage>();
             JsonUtility.FromJsonOverwrite("{\"damage\":37}", component);
 
-            Assert.That(((PlayerHitBoxAdapter)component).Damage, Is.EqualTo(37));
+            Assert.That(component.Damage, Is.EqualTo(37));
             UnityEngine.Object.DestroyImmediate(weapon);
         }
 

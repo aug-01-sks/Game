@@ -18,8 +18,12 @@ public sealed class ApplicationBootstrap : MonoBehaviour
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ResetOwner()
     {
+        if (owner != null)
+        {
+            owner.Session?.ResetRuntimeState();
+        }
+
         owner = null;
-        LegacyGameSession.ResetRuntimeState();
     }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
@@ -66,7 +70,7 @@ public sealed class ApplicationBootstrap : MonoBehaviour
             return;
         }
 
-        Session = LegacyGameSession.Current;
+        Session = new GameSessionModel();
         SaveService = new GameSaveService();
         SceneService = new SceneService();
         TimeService = new TimeService();

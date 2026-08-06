@@ -5,7 +5,7 @@ using UnityEngine;
 using UnityEngine.AI;
 using PureEnemyController = Rpg.Controllers.Enemy.EnemyController;
 
-/// <summary>Serialized compatibility host for Enemy AI Unity callbacks and configuration.</summary>
+/// <summary>Serialized Enemy AI composition host for Unity callbacks and configuration.</summary>
 public class EnemyStateMachine : MonoBehaviour
 {
     [Header("References")]

@@ -3,7 +3,7 @@ using Rpg.Contracts;
 using UnityEngine;
 using PureEnemyController = Rpg.Controllers.Enemy.EnemyController;
 
-/// <summary>Serialized compatibility host retained for the BattleScene Enemy binding.</summary>
+/// <summary>Serialized Enemy composition host retained for the BattleScene binding.</summary>
 [DisallowMultipleComponent]
 [RequireComponent(typeof(EnemyAnimationController))]
 public class Enemy : MonoBehaviour, IDamageReceiver
@@ -33,7 +33,7 @@ public class Enemy : MonoBehaviour, IDamageReceiver
         stateMachine = GetComponent<EnemyStateMachine>();
         if (animationController == null || healthBar == null || stateMachine == null)
         {
-            Debug.LogError(name + " is missing an Enemy MVC compatibility binding.", this);
+            Debug.LogError(name + " is missing an Enemy MVC composition binding.", this);
             enabled = false;
             return;
         }

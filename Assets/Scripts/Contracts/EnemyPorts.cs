@@ -49,6 +49,42 @@ namespace Rpg.Contracts
         Death
     }
 
+    /// <summary>Engine-neutral observation captured by the Unity sensing adapter.</summary>
+    public readonly struct EnemySensingSnapshot
+    {
+        public EnemySensingSnapshot(
+            bool targetAvailable,
+            bool navigationReady,
+            float playerDistance,
+            float homeDistance,
+            float playerHomeDistance,
+            EnemyPosition targetPosition,
+            bool pathPending,
+            float remainingDistance,
+            float stoppingDistance)
+        {
+            TargetAvailable = targetAvailable;
+            NavigationReady = navigationReady;
+            PlayerDistance = playerDistance;
+            HomeDistance = homeDistance;
+            PlayerHomeDistance = playerHomeDistance;
+            TargetPosition = targetPosition;
+            PathPending = pathPending;
+            RemainingDistance = remainingDistance;
+            StoppingDistance = stoppingDistance;
+        }
+
+        public bool TargetAvailable { get; }
+        public bool NavigationReady { get; }
+        public float PlayerDistance { get; }
+        public float HomeDistance { get; }
+        public float PlayerHomeDistance { get; }
+        public EnemyPosition TargetPosition { get; }
+        public bool PathPending { get; }
+        public float RemainingDistance { get; }
+        public float StoppingDistance { get; }
+    }
+
     public interface IEnemyNavigationPort
     {
         bool TrySetPatrolDestination(EnemyPosition home, float radius);

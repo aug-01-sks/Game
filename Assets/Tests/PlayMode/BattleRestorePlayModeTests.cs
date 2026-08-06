@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using NUnit.Framework;
+using Rpg.Adapters.Battle;
 using Rpg.Adapters.Enemy;
 using Rpg.Contracts;
 using Rpg.Models;
@@ -24,16 +25,11 @@ namespace Rpg.Tests.PlayMode
         public IEnumerator PlayerPrepareIsSideEffectFreeAndCommitRestoresHealthPoseAndVelocity()
         {
             yield return LoadBattle();
-            Type healthType = Type.GetType("PlayerHealth, Assembly-CSharp");
-            Type adapterType = Type.GetType("Rpg.Adapters.Battle.PlayerBattleActorAdapter, Assembly-CSharp");
-            Assert.That(healthType, Is.Not.Null);
-            Assert.That(adapterType, Is.Not.Null);
-
-            Component health = UnityEngine.Object.FindObjectOfType(healthType) as Component;
+            PlayerHealth health = UnityEngine.Object.FindObjectOfType<PlayerHealth>();
             Assert.That(health, Is.Not.Null);
             Rigidbody body = health.GetComponent<Rigidbody>();
             Assert.That(body, Is.Not.Null);
-            var actor = (IBattleActorPort<ActorSnapshot>)Activator.CreateInstance(adapterType, health);
+            var actor = new PlayerBattleActorAdapter(health);
             Vector3 beforePosition = body.position;
             Vector3 restoredPosition = beforePosition + new Vector3(0.75f, 0f, -0.5f);
             body.velocity = new Vector3(4f, 5f, 6f);
