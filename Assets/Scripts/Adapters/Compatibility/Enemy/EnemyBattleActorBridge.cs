@@ -50,17 +50,7 @@ public sealed class EnemyBattleActorBridge : IBattleActorPort<ActorSnapshot>
             snapshot.Pose.Rotation.W);
 
         EnemyStateMachine stateMachine = enemy.GetComponent<EnemyStateMachine>();
-        if (stateMachine != null)
-        {
-            stateMachine.RestorePose(position, rotation);
-        }
-        else
-        {
-            enemy.transform.SetPositionAndRotation(position, rotation);
-        }
-
-        enemy.RestoreHealth(snapshot.Health);
-        return true;
+        return stateMachine != null && stateMachine.TryRestorePose(position, rotation, snapshot.Health);
     }
 
     public void PrepareDeathForFrozenTime()

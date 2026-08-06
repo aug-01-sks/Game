@@ -1,8 +1,9 @@
 using System;
 using Rpg.Contracts;
-using Rpg.Models;
 using UnityEngine;
+using PureEnemyController = Rpg.Controllers.Enemy.EnemyController;
 
+/// <summary>Serialized compatibility host retained for the BattleScene Enemy binding.</summary>
 [DisallowMultipleComponent]
 [RequireComponent(typeof(EnemyAnimationController))]
 public class Enemy : MonoBehaviour, IDamageReceiver
@@ -19,101 +20,58 @@ public class Enemy : MonoBehaviour, IDamageReceiver
     [Header("Views and Controllers")]
     [SerializeField] private EnemyAnimationController animationController;
 
-    private HealthModel healthModel;
+    private PureEnemyController controller;
     private EnemyStateMachine stateMachine;
-    private Collider enemyCollider;
-    private Rigidbody enemyRigidbody;
 
-    public int CurrentHealth => healthModel != null ? healthModel.Current : maxHealth;
-    public int MaxHealth => healthModel != null ? healthModel.Max : maxHealth;
-    public bool IsDead => healthModel != null && healthModel.IsDead;
+    public int CurrentHealth => controller != null ? controller.CurrentHealth : maxHealth;
+    public int MaxHealth => controller != null ? controller.MaximumHealth : maxHealth;
+    public bool IsDead => controller != null && controller.IsDead;
 
     private void Awake()
     {
         animationController ??= GetComponent<EnemyAnimationController>();
         stateMachine = GetComponent<EnemyStateMachine>();
-        enemyCollider = GetComponent<Collider>();
-        enemyRigidbody = GetComponent<Rigidbody>();
-
-        healthModel = new HealthModel(maxHealth);
-        healthModel.Changed += HandleHealthChanged;
-        healthModel.Died += HandleDeath;
-
-        if (animationController == null)
+        if (animationController == null || healthBar == null || stateMachine == null)
         {
-            Debug.LogError(name + " 缺少 EnemyAnimationController。", this);
+            Debug.LogError(name + " is missing an Enemy MVC compatibility binding.", this);
+            enabled = false;
+            return;
         }
-    }
 
-    private void Start()
-    {
-        HandleHealthChanged(healthModel.Current, healthModel.Max);
+        controller = stateMachine.InitializeIfNeeded(
+            maxHealth,
+            healthBar,
+            animationController,
+            disableColliderOnDeath);
+        if (controller == null)
+        {
+            enabled = false;
+            return;
+        }
+
+        controller.Died += HandleDied;
     }
 
     private void OnDestroy()
     {
-        if (healthModel == null)
+        if (controller != null)
         {
-            return;
+            controller.Died -= HandleDied;
         }
-
-        healthModel.Changed -= HandleHealthChanged;
-        healthModel.Died -= HandleDeath;
     }
 
     public void TakeDamage(int damage)
     {
-        if (!healthModel.TakeDamage(damage))
-        {
-            return;
-        }
-
-        Debug.Log($"{name} 受到 {damage} 点伤害，剩余生命：{healthModel.Current}");
-
-        if (healthModel.IsDead)
-        {
-            return;
-        }
-
-        stateMachine?.CancelAttack();
-        animationController?.TryPlayHit();
+        controller?.TakeDamage(damage);
     }
 
     public void RestoreHealth(int health)
     {
-        if (disableColliderOnDeath && enemyCollider != null)
-        {
-            enemyCollider.enabled = true;
-        }
-
-        if (enemyRigidbody != null)
-        {
-            enemyRigidbody.useGravity = true;
-        }
-
-        healthModel.Restore(health);
+        controller?.RestoreHealth(health);
     }
 
-    private void HandleHealthChanged(int current, int max)
+    private void HandleDied()
     {
-        healthBar?.Render(current, max);
-    }
-
-    private void HandleDeath()
-    {
-        stateMachine?.StopAI();
-
-        if (disableColliderOnDeath && enemyCollider != null)
-        {
-            enemyCollider.enabled = false;
-        }
-
-        if (enemyRigidbody != null)
-        {
-            enemyRigidbody.useGravity = false;
-        }
-
-        animationController?.PlayDeath();
         Died?.Invoke();
     }
 }

@@ -1,160 +1,130 @@
-using System.Collections;
-using System.Collections.Generic;
+using Rpg.Contracts;
 using UnityEngine;
-using UnityEngine.Playables;
 
 [DisallowMultipleComponent]
-public class EnemyAnimationController : MonoBehaviour
+public class EnemyAnimationController : MonoBehaviour, IEnemyPresentation
 {
-    private enum AnimationPriority
-    {
-        Locomotion = 0,
-        Attack = 20,
-        Hit = 30,
-        Death = 100,
-    }
     [Header("Reference")]
     [SerializeField] private Animator animator;
 
     [Header("Animator State Names")]
-    [SerializeField]
-    private string idleState =
-        "Idle_Battle_SwordAndShield";
-
-    [SerializeField]
-    private string moveState =
-        "MoveFWD_Normal_InPlace_SwordAndShield";
-
-    [SerializeField]
-    private string attackState =
-        "Attack01_SwordAndShiled";
-
-    [SerializeField]
-    private string hitState =
-        "GetHit01_SwordAndShield";
-
-    [SerializeField]
-    private string deathState =
-        "Die01_SwordAndShield";
+    [SerializeField] private string idleState = "Idle_Battle_SwordAndShield";
+    [SerializeField] private string moveState = "MoveFWD_Normal_InPlace_SwordAndShield";
+    [SerializeField] private string attackState = "Attack01_SwordAndShiled";
+    [SerializeField] private string hitState = "GetHit01_SwordAndShield";
+    [SerializeField] private string deathState = "Die01_SwordAndShield";
 
     [Header("Animation Time")]
     [SerializeField] private float attackDuration = 0.8f;
     [SerializeField] private float hitDuration = 0.6f;
     [SerializeField] private float crossFadeTime = 0.1f;
 
-    private AnimationPriority currentPriority;
-    private Coroutine releaseCoroutine;
     private int currentStateHash;
-
-    private bool wantsToMove;
+    private int idleStateHash;
+    private int moveStateHash;
+    private int attackStateHash;
+    private int hitStateHash;
+    private int deathStateHash;
     private bool isDead;
 
     public bool IsDead => isDead;
+    public float AttackDuration => attackDuration;
+    public float HitDuration => hitDuration;
 
     private void Awake()
     {
-         if (animator == null)
+        animator ??= GetComponentInChildren<Animator>();
+        if (animator == null)
         {
-            animator = GetComponentInChildren<Animator>();
-        }
-         if (animator == null)
-        {
-            Debug.LogError(name + "找不到Animator组件。", this);
-        }
-    }
-
-    public void SetLocomotion(bool isMoving)
-    {
-        wantsToMove = isMoving;
-        if (isDead || currentPriority > AnimationPriority.Locomotion)
-        {
+            Debug.LogError(name + " is missing an Animator component.", this);
             return;
         }
-        PlayState(isMoving ? moveState : idleState, false);
+
+        idleStateHash = ResolveStateHash(idleState);
+        moveStateHash = ResolveStateHash(moveState);
+        attackStateHash = ResolveStateHash(attackState);
+        hitStateHash = ResolveStateHash(hitState);
+        deathStateHash = ResolveStateHash(deathState);
     }
 
-    public bool TryPlayAttack()
+    public void PresentLocomotion(bool moving)
     {
-        return TryPlayLocked(attackState, AnimationPriority.Attack, attackDuration);
+        if (!isDead)
+        {
+            PlayState(
+                moving ? moveStateHash : idleStateHash,
+                false);
+        }
     }
 
-    public bool TryPlayHit()
+    public bool TryPresentAction(EnemyPresentationState state)
     {
-        return TryPlayLocked(hitState, AnimationPriority.Hit, hitDuration);
-    }
-
-    public void PlayDeath()
-    {
-        if (isDead)
-            return;
-        isDead = true;
-        StopReleaseCoroutine();
-        currentPriority = AnimationPriority.Death;
-        PlayState(deathState, true);
-    }
-
-    private bool TryPlayLocked(string stateName,  AnimationPriority priority, float duration)
-    {
-        if (isDead || string.IsNullOrWhiteSpace(stateName))
+        if (isDead && state != EnemyPresentationState.Death)
         {
             return false;
         }
-        if (priority < currentPriority)
+
+        switch (state)
         {
-            return false;
+            case EnemyPresentationState.Attack:
+                return PlayState(attackStateHash, true);
+            case EnemyPresentationState.Hit:
+                return PlayState(hitStateHash, true);
+            case EnemyPresentationState.Death:
+                if (isDead)
+                {
+                    return true;
+                }
+
+                isDead = true;
+                return PlayState(deathStateHash, true);
+            default:
+                return false;
         }
-        StopReleaseCoroutine();
-        currentPriority = priority;
-        if (!PlayState(stateName, true))
-        {
-            currentPriority = AnimationPriority.Locomotion;
-            return false;
-        }
-        releaseCoroutine = StartCoroutine(ReleaseAfter(duration, priority));
-        return true;
     }
 
-    private IEnumerator ReleaseAfter(float duration, AnimationPriority owner)
-    {
-        yield return new WaitForSeconds(Mathf.Max(0f, duration));
-        if (currentPriority == owner)
-        {
-            currentPriority = AnimationPriority.Locomotion;
-            PlayState(wantsToMove ? moveState : idleState, false);
-        }
-        releaseCoroutine = null;
-    }
+    public void SetLocomotion(bool moving) => PresentLocomotion(moving);
+    public bool TryPlayAttack() => TryPresentAction(EnemyPresentationState.Attack);
+    public bool TryPlayHit() => TryPresentAction(EnemyPresentationState.Hit);
+    public void PlayDeath() => TryPresentAction(EnemyPresentationState.Death);
 
-    private void StopReleaseCoroutine()
+    private bool PlayState(int stateHash, bool restart)
     {
-        if (releaseCoroutine == null)
-            return;
-        StopCoroutine(releaseCoroutine);
-        releaseCoroutine = null;
-    }
-
-    private bool PlayState(string stateName, bool restart)
-    {
-        if (animator == null || string.IsNullOrWhiteSpace(stateName))
+        if (animator == null || stateHash == 0)
         {
             return false;
         }
-        int stateHash = Animator.StringToHash(stateName);
-        if (!animator.HasState(0, stateHash))
-        {
-            stateHash = Animator.StringToHash("Base Layer." +  stateName);
-        }
-        if (!animator.HasState(0, stateHash))
-        {
-            Debug.LogWarning(name + "的Animator中找不到状态：" + stateName, this);
-            return false;
-        }
+
         if (!restart && currentStateHash == stateHash)
         {
             return true;
         }
+
         animator.CrossFade(stateHash, crossFadeTime, 0, restart ? 0f : float.NegativeInfinity);
         currentStateHash = stateHash;
         return true;
+    }
+
+    private int ResolveStateHash(string stateName)
+    {
+        if (string.IsNullOrWhiteSpace(stateName))
+        {
+            return 0;
+        }
+
+        int stateHash = Animator.StringToHash(stateName);
+        if (animator.HasState(0, stateHash))
+        {
+            return stateHash;
+        }
+
+        stateHash = Animator.StringToHash("Base Layer." + stateName);
+        if (animator.HasState(0, stateHash))
+        {
+            return stateHash;
+        }
+
+        Debug.LogWarning(name + " Animator is missing state: " + stateName, this);
+        return 0;
     }
 }

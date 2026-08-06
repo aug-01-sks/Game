@@ -1,16 +1,13 @@
-using System.Collections;
+using Rpg.Adapters.Enemy;
+using Rpg.Contracts;
+using Rpg.Models.Enemy;
 using UnityEngine;
 using UnityEngine.AI;
+using PureEnemyController = Rpg.Controllers.Enemy.EnemyController;
 
+/// <summary>Serialized compatibility host for Enemy AI Unity callbacks and configuration.</summary>
 public class EnemyStateMachine : MonoBehaviour
 {
-    private enum State
-    {
-        Patrol,
-        Chase,
-        Attack,
-        Return
-    }
     [Header("References")]
     [SerializeField] private Transform player;
     [SerializeField] private NavMeshAgent agent;
@@ -31,277 +28,151 @@ public class EnemyStateMachine : MonoBehaviour
 
     [SerializeField] private PlayerHealth playerHealth;
 
-    private State currentState;
-    private Vector3 homePosition;
-    private float patrolTimer;
-    private bool isAttacking;
+    private PureEnemyController controller;
+    private EnemyNavigationAdapter navigation;
+    private EnemySensingAdapter sensing;
+    private EnemyAttackAdapter attack;
+    private EnemyLifecycleAdapter lifecycle;
 
     public void Initialize(Transform playerTarget, PlayerHealth playerHealthController)
     {
         player = playerTarget;
         playerHealth = playerHealthController;
+        sensing?.SetTarget(player);
+        attack?.SetTarget(playerHealth);
     }
 
-    private void Start()
+    internal PureEnemyController InitializeIfNeeded(
+        int maximumHealth,
+        IHealthPresentation healthPresentation,
+        EnemyAnimationController presentation,
+        bool disableColliderOnDeath)
     {
-        if (agent == null)
-            agent = GetComponent<NavMeshAgent>();
-
-        if (animationController == null)
+        if (controller != null)
         {
-            animationController = GetComponent<EnemyAnimationController>();
+            return controller;
         }
 
-        if (animationController == null)
-        {
-            Debug.LogError(name + " 缺少 EnemyAnimationController。", this);
-            enabled = false;
-            return;
-        }
-
-        homePosition = transform.position;
-        ChangeState(State.Patrol);
+        agent ??= GetComponent<NavMeshAgent>();
+        animationController ??= presentation != null ? presentation : GetComponent<EnemyAnimationController>();
         if (player != null && playerHealth == null)
         {
             playerHealth = player.GetComponent<PlayerHealth>();
         }
-    }
 
-    private void Update()
-    {
-        if (player == null || agent == null)
-            return;
-
-        float playerDistance =
-            Vector3.Distance(transform.position, player.position);
-
-        float homeDistance =
-            Vector3.Distance(transform.position, homePosition);
-
-        float playerHomeDistance = 
-            Vector3.Distance(player.position, homePosition);
-
-        switch (currentState)
+        if (agent == null || animationController == null || healthPresentation == null)
         {
-            case State.Patrol:
-                UpdatePatrol(playerHomeDistance);
-                break;
-
-            case State.Chase:
-                UpdateChase(playerDistance, homeDistance);
-                break;
-
-            case State.Attack:
-                UpdateAttack(playerDistance, homeDistance);
-                break;
-
-            case State.Return:
-                UpdateReturn();
-                break;
-        }
-    }
-
-    private void UpdatePatrol(float playerHomeDistance)
-    {
-        if (playerHomeDistance <= detectionRange)
-        {
-            ChangeState(State.Chase);
-            return;
+            Debug.LogError(name + " is missing an Enemy AI MVC dependency.", this);
+            return null;
         }
 
-        if (agent.pathPending)
-            return;
+        navigation = new EnemyNavigationAdapter(agent, transform);
+        sensing = new EnemySensingAdapter(transform, player, navigation);
+        attack = new EnemyAttackAdapter(playerHealth);
+        lifecycle = GetComponent<EnemyLifecycleAdapter>() ?? gameObject.AddComponent<EnemyLifecycleAdapter>();
+        lifecycle.Configure(GetComponent<Collider>(), GetComponent<Rigidbody>(), disableColliderOnDeath);
 
-        if (agent.remainingDistance <= agent.stoppingDistance + 0.1f)
+        controller = new PureEnemyController(
+            new EnemyAiSettings(
+                new EnemyMovementSettings(
+                    patrolRadius,
+                    detectionRange,
+                    attackRange,
+                    loseTargetRange,
+                    maxChaseDistance,
+                    patrolWaitTime),
+                new EnemyCombatSettings(
+                    attackDamage,
+                    attackInterval,
+                    damageDelay,
+                    animationController.AttackDuration,
+                    animationController.HitDuration)),
+            maximumHealth,
+            ApplicationBootstrap.Ensure().RuntimeGate,
+            navigation,
+            animationController,
+            healthPresentation,
+            attack,
+            lifecycle);
+        lifecycle.TickRequested += HandleTick;
+        return controller;
+    }
+
+    private void Start()
+    {
+        if (controller == null)
         {
-            animationController.SetLocomotion(false);
-            patrolTimer += Time.deltaTime;
-
-            if (patrolTimer >= patrolWaitTime)
+            Enemy enemy = GetComponent<Enemy>();
+            if (enemy == null || !enemy.enabled)
             {
-                patrolTimer = 0f;
-                SetRandomPatrolPoint();
+                enabled = false;
+                return;
             }
         }
-    }
 
-    private void UpdateChase(float playerDistance, float homeDistance)
-    {
-        if (homeDistance >= maxChaseDistance ||
-            playerDistance >= loseTargetRange)
+        if (controller != null)
         {
-            ChangeState(State.Return);
-            return;
-        }
-
-        if (playerDistance <= attackRange)
-        {
-            ChangeState(State.Attack);
-            return;
-        }
-
-        agent.SetDestination(player.position);
-    }
-
-    private void UpdateAttack(float playerDistance, float homeDistance)
-    {
-        if (homeDistance >= maxChaseDistance || playerDistance >= loseTargetRange)
-        {
-            ChangeState(State.Return);
-            return;
-        }
-        if (playerDistance > attackRange + 0.5f)
-        {
-            ChangeState(State.Chase);
-            return;
-        }
-        RotateTowardsPlayer();
-        if (!isAttacking)
-            StartCoroutine(AttackRoutine());
-    }
-
-    private void UpdateReturn()
-    {
-        if (agent.pathPending)
-            return;
-        if (agent.remainingDistance <= agent.stoppingDistance + 0.1f)
-        {
-            ChangeState(State.Patrol);
+            Vector3 position = transform.position;
+            controller.Initialize(new EnemyPosition(position.x, position.y, position.z));
         }
     }
 
-    private void ChangeState(State newState)
+    private void OnDestroy()
     {
-        currentState = newState;
-        switch (newState)
+        if (lifecycle != null)
         {
-            case State.Patrol:
-                agent.isStopped = false;
-                SetRandomPatrolPoint();
-                break;
-
-            case State.Chase:
-                agent.isStopped = false;
-                animationController.SetLocomotion(true);
-                break;
-
-            case State.Attack:
-                agent.isStopped = true;
-                animationController.SetLocomotion(false);
-                break;
-
-            case State.Return:
-                agent.isStopped = false;
-                agent.SetDestination(homePosition);
-                animationController.SetLocomotion(true);
-                break;
+            lifecycle.TickRequested -= HandleTick;
         }
+
+        controller?.Dispose();
+        controller = null;
     }
 
-    private void SetRandomPatrolPoint()
+    private void HandleTick(float deltaTime)
     {
-        Vector2 randomCircle = Random.insideUnitCircle * patrolRadius;
-        Vector3 randomPosition = homePosition + new Vector3(randomCircle.x, 0f, randomCircle.y);
-        if (NavMesh.SamplePosition(randomPosition, out NavMeshHit hit, patrolRadius, NavMesh.AllAreas))
+        if (controller != null && sensing != null)
         {
-            agent.SetDestination(hit.position);
-            animationController.SetLocomotion(true);
+            controller.Tick(sensing.Capture(controller.Home), deltaTime);
         }
-    }
-
-    private IEnumerator AttackRoutine()
-    {
-        if (animationController == null || !animationController.TryPlayAttack())
-        {
-            yield break;
-        }
-
-        isAttacking = true;
-        yield return new WaitForSeconds(damageDelay);
-        if (currentState == State.Attack && Vector3.Distance(transform.position, player.position) <= attackRange + 0.5f)
-        {
-            //player.SendMessage("TakeDamage", attackDamage, SendMessageOptions.DontRequireReceiver);
-            if (playerHealth != null)
-            {
-                playerHealth.TakeDamage(attackDamage);
-            }
-        }
-        yield return new WaitForSeconds(Mathf.Max(0f, attackInterval - damageDelay));
-        if (currentState == State.Attack)
-            animationController.SetLocomotion(false);
-        isAttacking = false;
-    }
-
-    private void RotateTowardsPlayer()
-    {
-        Vector3 direction = player.position - transform.position;
-        direction.y = 0f;
-        if (direction.sqrMagnitude > 0.001f)
-        {
-            transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(direction), 10f * Time.deltaTime);
-        }
-    }
-
-    private void OnDrawGizmosSelected()
-    {
-        Vector3 center = Application.isPlaying ? homePosition : transform.position;
-        Gizmos.color = Color.green;
-        Gizmos.DrawWireSphere(center, patrolRadius);
-
-        Gizmos.color = Color.yellow;
-        Gizmos.DrawWireSphere(transform.position, detectionRange);
-
-        Gizmos.color = Color.red;
-        Gizmos.DrawWireSphere(transform.position, attackRange);
-
-        Gizmos.color = Color.cyan;
-        Gizmos.DrawWireSphere(center, maxChaseDistance);
     }
 
     public void RestorePose(Vector3 position, Quaternion rotation)
     {
-        CancelAttack();
-        if (agent == null)
-        {
-            agent = GetComponent<NavMeshAgent>();
-        }
+        TryRestorePose(position, rotation, controller != null ? controller.CurrentHealth : 1);
+    }
 
-        if (agent != null && agent.isOnNavMesh)
-        {
-            agent.ResetPath();
-            agent.Warp(position);
-            agent.isStopped = false;
-        }
-
-        else
-        {
-            transform.position = position;
-        }
-        transform.rotation = rotation;
-        homePosition = position;
-        patrolTimer = 0f;
-        isAttacking  = false;
-        currentState = State.Patrol;
-        if (animationController != null)
-        {
-            animationController.SetLocomotion(false);
-        }
+    internal bool TryRestorePose(Vector3 position, Quaternion rotation, int health)
+    {
+        return controller != null && controller.TryRestore(
+            new EnemyPosition(position.x, position.y, position.z),
+            new EnemyRotation(rotation.x, rotation.y, rotation.z, rotation.w),
+            health);
     }
 
     public void StopAI()
     {
-        CancelAttack();
-        if (agent != null && agent.isOnNavMesh)
-        {
-            agent.isStopped = true;
-            agent.ResetPath();
-        }
-        enabled = false;
+        controller?.Stop();
+        lifecycle?.SetRunning(false);
     }
 
     public void CancelAttack()
     {
-        StopAllCoroutines();
-        isAttacking = false;
+        controller?.CancelAttack();
+    }
+
+    private void OnDrawGizmosSelected()
+    {
+        EnemyPosition home = controller != null
+            ? controller.Home
+            : new EnemyPosition(transform.position.x, transform.position.y, transform.position.z);
+        Vector3 center = new Vector3(home.X, home.Y, home.Z);
+        Gizmos.color = Color.green;
+        Gizmos.DrawWireSphere(center, patrolRadius);
+        Gizmos.color = Color.yellow;
+        Gizmos.DrawWireSphere(transform.position, detectionRange);
+        Gizmos.color = Color.red;
+        Gizmos.DrawWireSphere(transform.position, attackRange);
+        Gizmos.color = Color.cyan;
+        Gizmos.DrawWireSphere(center, maxChaseDistance);
     }
 }
