@@ -44,7 +44,7 @@ ApplicationBootstrap
 2. `MainSceneBootstrap` 创建 `MainMenuView` 和纯 `MainMenuController`。Start/Continue 先更新 session，再通过 Scene port 进入 `BattleScene`。
 3. `BattleSceneBootstrap` 找到场景中的 Player/Enemy 组合宿主，创建暂停、结果 View 与 Battle Controller；场景卸载时统一退订并 Dispose。
 4. Pause/Result 先关闭 runtime gate，再调整时间与光标。终局只接受第一次死亡事实；败方 Animator 先切到 unscaled time，再冻结世界。
-5. Retry/Main/Exit 离场前恢复时间和光标，避免下一场景继承暂停状态。
+5. Retry/Main/Exit 离场前恢复时间；Main 路径立即切回菜单光标，Retry 由新 Battle 初始化恢复游戏光标，Exit 直接退出进程。
 
 ## 原子 Continue
 

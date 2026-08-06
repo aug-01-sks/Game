@@ -54,6 +54,43 @@ namespace Rpg.Tests.EditMode.Architecture
             Assert.That(errors, Is.Empty, string.Join(Environment.NewLine, errors));
         }
 
+        [Test]
+        public void EveryRuntimeSource_IsOwnedByItsLayerAssembly()
+        {
+            string scriptsPath = Path.Combine(projectRoot, "Assets", "Scripts");
+            var definitionsByDirectory = runtimeDefinitions.Values.ToDictionary(
+                definition => Path.GetDirectoryName(definition.Path),
+                definition => definition,
+                StringComparer.OrdinalIgnoreCase);
+
+            foreach (AssemblyDefinition definition in runtimeDefinitions.Values)
+            {
+                string layerName = definition.Name.Substring("Rpg.".Length);
+                string expectedPath = Path.Combine(scriptsPath, layerName, definition.Name + ".asmdef");
+                Assert.That(
+                    Path.GetFullPath(definition.Path),
+                    Is.EqualTo(Path.GetFullPath(expectedPath)).IgnoreCase,
+                    definition.Name + " must stay at its layer root.");
+            }
+
+            foreach (string sourcePath in Directory.GetFiles(scriptsPath, "*.cs", SearchOption.AllDirectories))
+            {
+                AssemblyDefinition owner = FindNearestAssembly(
+                    Path.GetDirectoryName(sourcePath),
+                    scriptsPath,
+                    definitionsByDirectory);
+                Assert.That(owner, Is.Not.Null, sourcePath + " would compile into Assembly-CSharp.");
+
+                string relativePath = sourcePath.Substring(scriptsPath.Length)
+                    .TrimStart(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                string layerName = relativePath.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)[0];
+                Assert.That(
+                    owner.Name,
+                    Is.EqualTo("Rpg." + layerName),
+                    sourcePath + " is owned by the wrong layer assembly.");
+            }
+        }
+
         [TestCase("Rpg.Contracts", "Contracts")]
         [TestCase("Rpg.Models", "Models")]
         [TestCase("Rpg.Controllers", "Controllers")]
@@ -170,6 +207,32 @@ namespace Rpg.Tests.EditMode.Architecture
                 definition => definition.Name,
                 definition => definition.ResolveReferences(guidToAssembly),
                 StringComparer.Ordinal);
+        }
+
+        private static AssemblyDefinition FindNearestAssembly(
+            string directory,
+            string scriptsPath,
+            IReadOnlyDictionary<string, AssemblyDefinition> definitionsByDirectory)
+        {
+            string boundary = Path.GetFullPath(scriptsPath);
+            string current = Path.GetFullPath(directory);
+            while (current.StartsWith(boundary, StringComparison.OrdinalIgnoreCase))
+            {
+                if (definitionsByDirectory.TryGetValue(current, out AssemblyDefinition definition))
+                {
+                    return definition;
+                }
+
+                DirectoryInfo parent = Directory.GetParent(current);
+                if (parent == null)
+                {
+                    break;
+                }
+
+                current = parent.FullName;
+            }
+
+            return null;
         }
 
         private static IReadOnlyList<string> ValidateGraph(IReadOnlyDictionary<string, AssemblyDefinition> definitions)

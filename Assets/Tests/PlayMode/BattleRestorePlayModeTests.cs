@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.IO;
 using NUnit.Framework;
 using Rpg.Adapters.Battle;
 using Rpg.Adapters.Enemy;
@@ -53,6 +54,84 @@ namespace Rpg.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator ContinueThroughSceneBootstrapRestoresBothRealActorsBeforeOpeningGate()
+        {
+            yield return LoadBattle();
+            ApplicationBootstrap application = ApplicationBootstrap.Ensure();
+            PlayerHealth player = UnityEngine.Object.FindObjectOfType<PlayerHealth>();
+            Enemy enemy = UnityEngine.Object.FindObjectOfType<Enemy>();
+            EnemyStateMachine enemyState = enemy != null ? enemy.GetComponent<EnemyStateMachine>() : null;
+            NavMeshAgent enemyAgent = enemy != null ? enemy.GetComponent<NavMeshAgent>() : null;
+            Assert.That(player, Is.Not.Null);
+            Assert.That(enemy, Is.Not.Null);
+            Assert.That(enemyState, Is.Not.Null);
+            Assert.That(enemyAgent, Is.Not.Null);
+
+            var playerActor = new PlayerBattleActorAdapter(player);
+            var enemyActor = new EnemyBattleActorAdapter(enemy, enemyState);
+            ActorSnapshot playerBefore = playerActor.CaptureSnapshot();
+            ActorSnapshot enemyBefore = enemyActor.CaptureSnapshot();
+            VectorValue playerPosition = playerBefore.Pose.Position;
+            Vector3 enemyTarget = FindDistinctNavMeshPoint(enemyAgent, enemyAgent.transform.position);
+            var expectedPlayerPosition = new VectorValue(
+                playerPosition.X + 0.75f,
+                playerPosition.Y,
+                playerPosition.Z - 0.5f);
+            var expectedEnemyPosition = new VectorValue(enemyTarget.x, enemyTarget.y, enemyTarget.z);
+            int expectedPlayerHealth = Math.Max(1, playerActor.MaximumHealth - 25);
+            int expectedEnemyHealth = Math.Max(1, enemyActor.MaximumHealth - 25);
+            var snapshot = new BattleSnapshot(
+                GameSceneIds.Battle.Value,
+                new ActorSnapshot(
+                    new PoseSnapshot(expectedPlayerPosition, playerBefore.Pose.Rotation),
+                    expectedPlayerHealth),
+                new ActorSnapshot(
+                    new PoseSnapshot(expectedEnemyPosition, enemyBefore.Pose.Rotation),
+                    expectedEnemyHealth));
+
+            string savePath = application.SaveService.SavePath;
+            bool hadExistingSave = File.Exists(savePath);
+            string existingSave = hadExistingSave ? File.ReadAllText(savePath) : null;
+            try
+            {
+                Assert.That(application.SaveService.Save(snapshot), Is.True);
+                application.Session.RequestContinue();
+
+                yield return LoadScene(GameSceneIds.Battle.Value, 3);
+
+                PlayerHealth restoredPlayer = UnityEngine.Object.FindObjectOfType<PlayerHealth>();
+                Enemy restoredEnemy = UnityEngine.Object.FindObjectOfType<Enemy>();
+                Assert.That(restoredPlayer, Is.Not.Null);
+                Assert.That(restoredEnemy, Is.Not.Null);
+                Assert.That(restoredPlayer.CurrentHealth, Is.EqualTo(expectedPlayerHealth));
+                Assert.That(restoredEnemy.CurrentHealth, Is.EqualTo(expectedEnemyHealth));
+                Assert.That(
+                    Vector2.Distance(
+                        new Vector2(restoredPlayer.transform.position.x, restoredPlayer.transform.position.z),
+                        new Vector2(expectedPlayerPosition.X, expectedPlayerPosition.Z)),
+                    Is.LessThan(0.05f));
+                Assert.That(
+                    Vector3.Distance(restoredEnemy.transform.position, enemyTarget),
+                    Is.LessThan(0.25f));
+                Assert.That(restoredPlayer.GetComponent<Rigidbody>().velocity, Is.EqualTo(Vector3.zero));
+                Assert.That(ApplicationBootstrap.Ensure().RuntimeGate.IsOpen, Is.True);
+            }
+            finally
+            {
+                if (hadExistingSave)
+                {
+                    File.WriteAllText(savePath, existingSave);
+                }
+                else if (File.Exists(savePath))
+                {
+                    File.Delete(savePath);
+                }
+
+                application.Session.RequestNewGame();
+            }
+        }
+
+        [UnityTest]
         public IEnumerator EnemyNavMeshPrepareDoesNotMoveAndPreparedWarpSucceeds()
         {
             yield return LoadBattle();
@@ -73,6 +152,13 @@ namespace Rpg.Tests.PlayMode
             Assert.That(Vector3.Distance(agent.transform.position, preparedVector), Is.LessThan(0.01f));
             Assert.That(Vector3.Distance(agent.transform.position, before), Is.GreaterThan(0.05f));
             Assert.That(Quaternion.Angle(agent.transform.rotation, rotation), Is.LessThan(0.1f));
+
+            Assert.That(navigation.TrySetDestination(new EnemyPosition(before.x, before.y, before.z)), Is.True);
+            Assert.That(
+                navigation.TryReadPath(out bool pathPending, out float remainingDistance, out _),
+                Is.True,
+                "A pending NavMesh path with an unknown remaining distance must stay readable.");
+            Assert.That(pathPending || !float.IsInfinity(remainingDistance), Is.True);
         }
 
         private static Vector3 FindDistinctNavMeshPoint(NavMeshAgent agent, Vector3 origin)

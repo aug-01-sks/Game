@@ -11,6 +11,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 $taskEditorEnvironmentVariable = "RPG_UNITY_EDITOR_PATH"
+. (Join-Path $PSScriptRoot "UnityTestResult.ps1")
 
 function Stop-UnityTestRun {
     param(
@@ -113,36 +114,26 @@ catch {
     Stop-UnityTestRun "Unity test result XML is malformed: $resultPath. $($_.Exception.Message)" 17
 }
 
-$testRun = $resultXml.SelectSingleNode("/test-run")
-$legacyRun = $resultXml.SelectSingleNode("/test-results")
-if ($null -ne $testRun) {
-    $failed = [int]$testRun.GetAttribute("failed")
-    $total = [int]$testRun.GetAttribute("total")
-    $result = $testRun.GetAttribute("result")
-    if ($failed -ne 0 -or $result -ne "Passed") {
-        Stop-UnityTestRun "Unity $Platform tests failed: result=$result, failed=$failed. See $resultPath and $logPath" 18
-    }
+try {
+    $summary = Get-UnityTestResultSummary $resultXml
 }
-elseif ($null -ne $legacyRun) {
-    $failed = [int]$legacyRun.GetAttribute("failures") + [int]$legacyRun.GetAttribute("errors")
-    $total = [int]$legacyRun.GetAttribute("total")
-    if ($failed -ne 0) {
-        Stop-UnityTestRun "Unity $Platform tests failed: failed=$failed. See $resultPath and $logPath" 18
-    }
-}
-else {
+catch {
     Stop-UnityTestRun "Unsupported NUnit XML root in $resultPath" 17
 }
 
-if ($total -le 0) {
-    Stop-UnityTestRun "Unity reported zero $Platform tests; the test assembly may not have been discovered." 19
+if ($summary.Failed -ne 0 -or -not $summary.ResultAccepted -or $summary.Inconclusive -ne 0) {
+    Stop-UnityTestRun "Unity $Platform tests failed: failed=$($summary.Failed), inconclusive=$($summary.Inconclusive). See $resultPath and $logPath" 18
+}
+
+if ($summary.Total -le 0 -or $summary.Passed -le 0) {
+    Stop-UnityTestRun "Unity reported zero passing $Platform tests; tests may be undiscovered, skipped, or inconclusive." 19
 }
 
 if ($unityExitCode -ne 0) {
     Stop-UnityTestRun "Unity exited with code $unityExitCode despite producing results. See $resultPath and $logPath" 20
 }
 
-Write-Host "Unity $Platform tests passed: total=$total, failed=0"
+Write-Host "Unity $Platform tests passed: total=$($summary.Total), passed=$($summary.Passed), skipped=$($summary.Skipped), failed=0"
 Write-Host "Results: $resultPath"
 Write-Host "Log: $logPath"
 exit 0

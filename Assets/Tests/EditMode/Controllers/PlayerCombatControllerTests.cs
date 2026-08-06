@@ -104,8 +104,9 @@ namespace Rpg.Tests.EditMode.Controllers
             Assert.That(target.ReceivedDamage, Is.Empty);
 
             fixture.Gate.IsOpen = true;
-            fixture.Weapon.Raise(target);
-            Assert.That(target.ReceivedDamage, Is.EqualTo(new[] { 20 }));
+            var resumedTarget = new DamageReceiverFake();
+            fixture.Weapon.Raise(resumedTarget);
+            Assert.That(resumedTarget.ReceivedDamage, Is.EqualTo(new[] { 20 }));
         }
 
         private sealed class Fixture
@@ -167,7 +168,7 @@ namespace Rpg.Tests.EditMode.Controllers
             public void SetDamageWindow(bool active) { WindowChanges.Add(active); IsWindowOpen = active; }
             public void Raise(IDamageReceiver target)
             {
-                if (targets.Add(target)) TargetEntered?.Invoke(target);
+                if (IsWindowOpen && targets.Add(target)) TargetEntered?.Invoke(target);
             }
         }
 

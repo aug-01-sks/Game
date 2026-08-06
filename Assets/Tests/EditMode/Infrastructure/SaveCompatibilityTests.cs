@@ -46,11 +46,11 @@ namespace Rpg.Tests.EditMode.Infrastructure
             Assert.That(snapshot.Enemy.Pose.Position.Z, Is.EqualTo(6.75f));
 
             Assert.That(V1BattleSaveMapper.TryToRecord(snapshot, out V1BattleSaveRecord mapped), Is.True);
+            AssertFixtureValues(mapped);
             string mappedJson = serializer.Serialize(mapped, true);
             Assert.That(V1BattleSaveJsonShapeValidator.IsComplete(mappedJson), Is.True);
-            StringAssert.Contains("\"player\"", mappedJson);
-            StringAssert.Contains("\"position\"", mappedJson);
-            StringAssert.Contains("\"rotation\"", mappedJson);
+            Assert.That(serializer.TryDeserialize(mappedJson, out V1BattleSaveRecord roundTripped), Is.True);
+            AssertFixtureValues(roundTripped);
         }
 
         [TestCaseSource(nameof(InvalidJsonCases))]
@@ -139,6 +139,38 @@ namespace Rpg.Tests.EditMode.Infrastructure
                 new ActorSnapshot(
                     new PoseSnapshot(new VectorValue(4f, 5f, 6f), RotationValue.Identity),
                     enemyHealth));
+        }
+
+        private static void AssertFixtureValues(V1BattleSaveRecord record)
+        {
+            Assert.That(record.version, Is.EqualTo(1));
+            Assert.That(record.sceneName, Is.EqualTo("BattleScene"));
+            AssertActor(record.player, 1.25f, 2.5f, -3.75f, 0f, 0.7071068f, 0f, 0.7071068f, 80);
+            AssertActor(record.enemy, -4.5f, 0.25f, 6.75f, 0f, 0f, 0f, 1f, 45);
+        }
+
+        private static void AssertActor(
+            V1ActorRecord actor,
+            float positionX,
+            float positionY,
+            float positionZ,
+            float rotationX,
+            float rotationY,
+            float rotationZ,
+            float rotationW,
+            int health)
+        {
+            Assert.That(actor, Is.Not.Null);
+            Assert.That(actor.position, Is.Not.Null);
+            Assert.That(actor.rotation, Is.Not.Null);
+            Assert.That(actor.position.x, Is.EqualTo(positionX).Within(0.00001f));
+            Assert.That(actor.position.y, Is.EqualTo(positionY).Within(0.00001f));
+            Assert.That(actor.position.z, Is.EqualTo(positionZ).Within(0.00001f));
+            Assert.That(actor.rotation.x, Is.EqualTo(rotationX).Within(0.00001f));
+            Assert.That(actor.rotation.y, Is.EqualTo(rotationY).Within(0.00001f));
+            Assert.That(actor.rotation.z, Is.EqualTo(rotationZ).Within(0.00001f));
+            Assert.That(actor.rotation.w, Is.EqualTo(rotationW).Within(0.00001f));
+            Assert.That(actor.health, Is.EqualTo(health));
         }
 
         private sealed class SilentSaveLog : ISaveLog

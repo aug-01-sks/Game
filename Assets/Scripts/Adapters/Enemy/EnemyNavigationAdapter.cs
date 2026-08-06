@@ -213,7 +213,8 @@ namespace Rpg.Adapters.Enemy
                 pathPending = agent.pathPending;
                 remainingDistance = agent.remainingDistance;
                 stoppingDistance = agent.stoppingDistance;
-                return IsFinite(remainingDistance) && IsFinite(stoppingDistance);
+                return IsFinite(stoppingDistance) &&
+                       (pathPending || IsFinite(remainingDistance));
             }
             catch (InvalidOperationException)
             {

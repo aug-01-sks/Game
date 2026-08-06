@@ -43,6 +43,6 @@ Rpg.Bootstrap      -> 上述所有具体程序集
 
 ## 序列化与验证
 
-`SceneSerializationTests` 固定检查两场景、Build Settings 顺序、活动脚本 GUID、Inspector 关键值及第三方 Prefab overrides。`AssemblyBoundaryTests` 要求八个目标 runtime asmdef 恰好存在、依赖无环且纯层不含 Unity API；还会拒绝旧 Compatibility 目录和 `LegacyGameSession` 引用。
+`SceneSerializationTests` 固定检查两场景、Build Settings 顺序、活动脚本 GUID、Inspector 关键值及第三方 Prefab overrides。`AssemblyBoundaryTests` 要求八个目标 runtime asmdef 位于各层根目录、每个运行时源文件归属最近的目标 asmdef、依赖无环且纯层不含 Unity API；还会拒绝旧 Compatibility 目录和 `LegacyGameSession` 引用。
 
 移动已序列化 `MonoBehaviour` 时，`.cs` 与 `.meta` 必须作为原子单元处理。脚本 GUID、字段名和值不变并不等价于 Unity 已完成重导入；Unity 被占用时，Missing Script、Domain Reload 开/关流程和 Player smoke 必须明确保留为待验证门。

@@ -142,7 +142,12 @@ namespace Rpg.Controllers.Enemy
             ai.Initialize();
             health.Restore(currentHealth);
             lifecycle.SetDead(false);
-            navigation.TrySetStopped(false);
+            if (!navigation.TrySetStopped(false))
+            {
+                EnterNavigationSafeState();
+                return false;
+            }
+
             presentation.PresentLocomotion(false);
             return true;
         }

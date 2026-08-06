@@ -70,6 +70,11 @@ namespace Rpg.Tests.EditMode.Controllers
             Assert.That(fixture.Controller.Home, Is.EqualTo(position));
             Assert.That(fixture.Controller.CurrentHealth, Is.EqualTo(70));
             Assert.That(fixture.Lifecycle.DeadValues[fixture.Lifecycle.DeadValues.Count - 1], Is.False);
+
+            int safeStopsBeforeResumeFailure = fixture.Navigation.SafeStopCalls;
+            fixture.Navigation.ResumeResult = false;
+            Assert.That(fixture.Controller.TryRestore(position, rotation, 60), Is.False);
+            Assert.That(fixture.Navigation.SafeStopCalls, Is.EqualTo(safeStopsBeforeResumeFailure + 1));
         }
 
         [Test]
@@ -133,9 +138,10 @@ namespace Rpg.Tests.EditMode.Controllers
         {
             public int SafeStopCalls { get; private set; }
             public bool WarpResult { get; set; } = true;
+            public bool ResumeResult { get; set; } = true;
             public bool TrySetPatrolDestination(EnemyPosition home, float radius) => true;
             public bool TrySetDestination(EnemyPosition destination) => true;
-            public bool TrySetStopped(bool stopped) => true;
+            public bool TrySetStopped(bool stopped) => stopped || ResumeResult;
             public bool TryPrepareWarp(EnemyPosition position, EnemyRotation rotation, out EnemyPosition preparedPosition)
             {
                 preparedPosition = position;
