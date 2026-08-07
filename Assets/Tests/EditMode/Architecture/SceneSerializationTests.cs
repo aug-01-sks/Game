@@ -134,6 +134,17 @@ namespace Rpg.Tests.EditMode.Architecture
         }
 
         [Test]
+        public void BattleScene_EnemyHealthCanvasHasRenderableScale()
+        {
+            string canvasTransform = GetYamlObjectBlock(battleScene, 224, 1104153762);
+
+            Assert.That(
+                canvasTransform,
+                Does.Contain("m_LocalScale: {x: 0.1, y: 0.1, z: 0.1}"),
+                "The Enemy health Canvas must not have zero scale.");
+        }
+
+        [Test]
         public void BattleScene_KeepsThirdPartyPrefabOverrides()
         {
             string playerPrefab = GetYamlObjectBlock(battleScene, 1001, 409998176);
