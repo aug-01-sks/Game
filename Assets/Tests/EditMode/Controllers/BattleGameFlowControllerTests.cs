@@ -165,6 +165,38 @@ namespace Rpg.Tests.EditMode.Controllers
         }
 
         [Test]
+        public void TogglePause_BeforeStartIsIgnoredAndFirstToggleAfterStartPauses()
+        {
+            var fixture = new Fixture();
+
+            fixture.Input.RaiseTogglePause();
+
+            Assert.That(fixture.Controller.IsPaused, Is.False);
+            Assert.That(fixture.Log.Joined, Is.Empty);
+
+            fixture.Controller.Start();
+            fixture.Log.Clear();
+            fixture.Input.RaiseTogglePause();
+
+            Assert.That(fixture.Controller.IsPaused, Is.True);
+            Assert.That(fixture.Log.Joined, Is.EqualTo(
+                "gate.close|pause.visible:True|time.pause|cursor.menu"));
+        }
+
+        [Test]
+        public void Start_WhenCalledTwice_InitializesOnlyOnce()
+        {
+            var fixture = new Fixture();
+
+            fixture.Controller.Start();
+            fixture.Log.Clear();
+            fixture.Controller.Start();
+
+            Assert.That(fixture.Log.Joined, Is.Empty);
+            Assert.That(fixture.Gate.IsOpen, Is.True);
+        }
+
+        [Test]
         public void SaveMain_WhenSaveFails_RemainsPausedAndDoesNotNavigate()
         {
             var fixture = new Fixture();

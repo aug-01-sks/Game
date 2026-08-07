@@ -43,7 +43,7 @@ public sealed class PauseMenuView : MonoBehaviour, IBattlePauseView
         Text title = RuntimeUiFactory.CreateText(
             "PauseTitle",
             card.transform,
-            "游戏暂停",
+            "已暂停",
             52,
             FontStyle.Bold,
             Color.white);
@@ -52,7 +52,7 @@ public sealed class PauseMenuView : MonoBehaviour, IBattlePauseView
         Button resumeButton = RuntimeUiFactory.CreateButton(
             "ResumeButton",
             card.transform,
-            "继续游戏",
+            "继续",
             new Vector2(0f, 60f));
         resumeButton.onClick.AddListener(() => ResumeRequested?.Invoke());
 

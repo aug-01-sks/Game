@@ -62,14 +62,14 @@ public sealed class BattleResultView : MonoBehaviour, IBattleResultView
         Button retryButton = RuntimeUiFactory.CreateButton(
             "RetryButton",
             card.transform,
-            "重新挑战",
+            "重试",
             Vector2.zero);
         retryButton.onClick.AddListener(() => RetryRequested?.Invoke());
 
         Button mainButton = RuntimeUiFactory.CreateButton(
             "MainMenuButton",
             card.transform,
-            "返回主菜单",
+            "主菜单",
             new Vector2(0f, -95f));
         mainButton.onClick.AddListener(() => MainMenuRequested?.Invoke());
 

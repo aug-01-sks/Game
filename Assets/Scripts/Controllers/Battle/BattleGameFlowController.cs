@@ -42,6 +42,7 @@ namespace Rpg.Controllers.Battle
         private readonly BattleFlowServices services;
         private readonly GameSessionModel session;
 
+        private bool started;
         private bool paused;
         private bool battleEnded;
         private bool disposed;
@@ -79,7 +80,7 @@ namespace Rpg.Controllers.Battle
 
         public void Start()
         {
-            if (disposed)
+            if (disposed || started)
             {
                 return;
             }
@@ -101,6 +102,7 @@ namespace Rpg.Controllers.Battle
             }
 
             services.Gate.Open();
+            started = true;
         }
 
         private bool TryRestoreBattle()
@@ -138,7 +140,7 @@ namespace Rpg.Controllers.Battle
 
         private void TogglePause()
         {
-            if (disposed || battleEnded)
+            if (!started || disposed || battleEnded)
             {
                 return;
             }

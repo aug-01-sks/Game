@@ -141,6 +141,14 @@ namespace Rpg.Tests.EditMode.Architecture
         }
 
         [Test]
+        public void RuntimeUiCopy_PreservesEstablishedMenuAndBattleLabels()
+        {
+            AssertUiCopy("MainMenuView.cs", "\"继续\"");
+            AssertUiCopy("PauseMenuView.cs", "\"已暂停\"", "\"继续\"");
+            AssertUiCopy("BattleResultView.cs", "\"重试\"", "\"主菜单\"");
+        }
+
+        [Test]
         public void BoundaryValidator_RejectsReverseDependency()
         {
             var definitions = new Dictionary<string, AssemblyDefinition>(StringComparer.Ordinal)
@@ -304,6 +312,16 @@ namespace Rpg.Tests.EditMode.Architecture
         private static AssemblyDefinition Definition(string name, params string[] references)
         {
             return new AssemblyDefinition(name, "synthetic", references, true);
+        }
+
+        private void AssertUiCopy(string fileName, params string[] expectedLiterals)
+        {
+            string path = Path.Combine(projectRoot, "Assets", "Scripts", "Views", "UI", fileName);
+            string source = File.ReadAllText(path);
+            foreach (string expectedLiteral in expectedLiterals)
+            {
+                Assert.That(source, Does.Contain(expectedLiteral), $"{fileName} lost UI copy {expectedLiteral}.");
+            }
         }
 
         private static HashSet<string> Set(params string[] values)

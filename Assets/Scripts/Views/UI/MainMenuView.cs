@@ -71,7 +71,7 @@ public sealed class MainMenuView : MonoBehaviour, IMainMenuView
         continueButton = RuntimeUiFactory.CreateButton(
             "ContinueButton",
             background.transform,
-            "继续游戏",
+            "继续",
             new Vector2(0f, -35f));
         continueButton.onClick.AddListener(NotifyContinueRequested);
 
