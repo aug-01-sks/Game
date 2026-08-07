@@ -149,7 +149,7 @@ namespace Rpg.Controllers.Enemy
             ai.Initialize();
             health.Restore(currentHealth);
             lifecycle.SetDead(false);
-            presentation.PresentLocomotion(true);
+            PresentLocomotion(true);
             return true;
         }
 

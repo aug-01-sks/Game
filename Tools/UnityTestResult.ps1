@@ -12,6 +12,40 @@ function Get-ExpectedUnityTestAssemblyName {
     return "Rpg.Tests.PlayMode"
 }
 
+function ConvertTo-UnityTestResultSummary {
+    param(
+        [Parameter(Mandatory = $true)]
+        $ResultNode,
+
+        [Parameter(Mandatory = $true)]
+        [bool]$LegacyFormat
+    )
+
+    if (-not $LegacyFormat) {
+        return [pscustomobject]@{
+            Total = [int]$ResultNode.GetAttribute("total")
+            Passed = [int]$ResultNode.GetAttribute("passed")
+            Failed = [int]$ResultNode.GetAttribute("failed")
+            Inconclusive = [int]$ResultNode.GetAttribute("inconclusive")
+            Skipped = [int]$ResultNode.GetAttribute("skipped")
+            ResultAccepted = $ResultNode.GetAttribute("result") -eq "Passed"
+        }
+    }
+
+    $total = [int]$ResultNode.GetAttribute("total")
+    $failed = [int]$ResultNode.GetAttribute("failures") + [int]$ResultNode.GetAttribute("errors")
+    $inconclusive = [int]$ResultNode.GetAttribute("inconclusive")
+    $skipped = [int]$ResultNode.GetAttribute("not-run")
+    return [pscustomobject]@{
+        Total = $total
+        Passed = [Math]::Max(0, $total - $failed - $skipped)
+        Failed = $failed
+        Inconclusive = $inconclusive
+        Skipped = $skipped
+        ResultAccepted = $failed -eq 0
+    }
+}
+
 function Get-UnityTestResultSummary {
     param(
         [Parameter(Mandatory = $true)]
@@ -20,30 +54,12 @@ function Get-UnityTestResultSummary {
 
     $testRun = $ResultXml.SelectSingleNode("/test-run")
     if ($null -ne $testRun) {
-        return [pscustomobject]@{
-            Total = [int]$testRun.GetAttribute("total")
-            Passed = [int]$testRun.GetAttribute("passed")
-            Failed = [int]$testRun.GetAttribute("failed")
-            Inconclusive = [int]$testRun.GetAttribute("inconclusive")
-            Skipped = [int]$testRun.GetAttribute("skipped")
-            ResultAccepted = $testRun.GetAttribute("result") -eq "Passed"
-        }
+        return ConvertTo-UnityTestResultSummary -ResultNode $testRun -LegacyFormat $false
     }
 
     $legacyRun = $ResultXml.SelectSingleNode("/test-results")
     if ($null -ne $legacyRun) {
-        $total = [int]$legacyRun.GetAttribute("total")
-        $failed = [int]$legacyRun.GetAttribute("failures") + [int]$legacyRun.GetAttribute("errors")
-        $inconclusive = [int]$legacyRun.GetAttribute("inconclusive")
-        $skipped = [int]$legacyRun.GetAttribute("not-run")
-        return [pscustomobject]@{
-            Total = $total
-            Passed = [Math]::Max(0, $total - $failed - $skipped)
-            Failed = $failed
-            Inconclusive = $inconclusive
-            Skipped = $skipped
-            ResultAccepted = $failed -eq 0
-        }
+        return ConvertTo-UnityTestResultSummary -ResultNode $legacyRun -LegacyFormat $true
     }
 
     throw "Unsupported NUnit XML root."
@@ -83,29 +99,11 @@ function Get-UnityTestAssemblySummary {
     }
 
     if ($null -ne $ResultXml.SelectSingleNode("/test-run")) {
-        return [pscustomobject]@{
-            Total = [int]$assemblySuite.GetAttribute("total")
-            Passed = [int]$assemblySuite.GetAttribute("passed")
-            Failed = [int]$assemblySuite.GetAttribute("failed")
-            Inconclusive = [int]$assemblySuite.GetAttribute("inconclusive")
-            Skipped = [int]$assemblySuite.GetAttribute("skipped")
-            ResultAccepted = $assemblySuite.GetAttribute("result") -eq "Passed"
-        }
+        return ConvertTo-UnityTestResultSummary -ResultNode $assemblySuite -LegacyFormat $false
     }
 
     if ($null -ne $ResultXml.SelectSingleNode("/test-results")) {
-        $total = [int]$assemblySuite.GetAttribute("total")
-        $failed = [int]$assemblySuite.GetAttribute("failures") + [int]$assemblySuite.GetAttribute("errors")
-        $inconclusive = [int]$assemblySuite.GetAttribute("inconclusive")
-        $skipped = [int]$assemblySuite.GetAttribute("not-run")
-        return [pscustomobject]@{
-            Total = $total
-            Passed = [Math]::Max(0, $total - $failed - $skipped)
-            Failed = $failed
-            Inconclusive = $inconclusive
-            Skipped = $skipped
-            ResultAccepted = $failed -eq 0
-        }
+        return ConvertTo-UnityTestResultSummary -ResultNode $assemblySuite -LegacyFormat $true
     }
 
     throw "Unsupported NUnit XML root."
