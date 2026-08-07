@@ -137,18 +137,19 @@ namespace Rpg.Controllers.Enemy
                 return false;
             }
 
-            Home = position;
-            initialized = true;
-            ai.Initialize();
-            health.Restore(currentHealth);
-            lifecycle.SetDead(false);
-            if (!navigation.TrySetStopped(false))
+            if (!navigation.TrySetStopped(false) ||
+                !navigation.TrySetPatrolDestination(position, settings.Movement.PatrolRadius))
             {
                 EnterNavigationSafeState();
                 return false;
             }
 
-            presentation.PresentLocomotion(false);
+            Home = position;
+            initialized = true;
+            ai.Initialize();
+            health.Restore(currentHealth);
+            lifecycle.SetDead(false);
+            presentation.PresentLocomotion(true);
             return true;
         }
 

@@ -36,6 +36,12 @@ namespace Rpg.Adapters.Enemy
                     return false;
                 }
 
+                if (agent.isStopped)
+                {
+                    agent.isStopped = false;
+                    safeStateEntered = false;
+                }
+
                 bool destinationSet = agent.SetDestination(hit.position);
                 if (destinationSet)
                 {

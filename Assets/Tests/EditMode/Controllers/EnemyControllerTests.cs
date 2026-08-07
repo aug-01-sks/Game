@@ -54,27 +54,49 @@ namespace Rpg.Tests.EditMode.Controllers
         }
 
         [Test]
-        public void Restore_UpdatesHomeOnlyAfterSuccessfulWarpAndResetsHealthAndLifecycle()
+        public void Restore_RebuildsPatrolPathAfterSuccessfulWarpAndResetsHealthAndLifecycle()
         {
             var fixture = new Fixture();
             fixture.Controller.TakeDamage(30);
             var position = new EnemyPosition(9f, 1f, -3f);
             var rotation = new EnemyRotation(0f, 0.5f, 0f, 0.8660254f);
+            int patrolCallsBeforeRestore = fixture.Navigation.PatrolCalls;
 
             fixture.Navigation.WarpResult = false;
             Assert.That(fixture.Controller.TryRestore(position, rotation, 70), Is.False);
             Assert.That(fixture.Controller.Home, Is.EqualTo(new EnemyPosition(0f, 0f, 0f)));
+            Assert.That(fixture.Navigation.PatrolCalls, Is.EqualTo(patrolCallsBeforeRestore));
 
             fixture.Navigation.WarpResult = true;
             Assert.That(fixture.Controller.TryRestore(position, rotation, 70), Is.True);
             Assert.That(fixture.Controller.Home, Is.EqualTo(position));
+            Assert.That(fixture.Navigation.PatrolCalls, Is.EqualTo(patrolCallsBeforeRestore + 1));
+            Assert.That(fixture.Navigation.LastPatrolHome, Is.EqualTo(position));
             Assert.That(fixture.Controller.CurrentHealth, Is.EqualTo(70));
             Assert.That(fixture.Lifecycle.DeadValues[fixture.Lifecycle.DeadValues.Count - 1], Is.False);
+            Assert.That(fixture.Presentation.Locomotion[fixture.Presentation.Locomotion.Count - 1], Is.True);
+
+            fixture.Gate.IsOpen = false;
+            int safeStopsBeforeClosedGateTick = fixture.Navigation.SafeStopCalls;
+            fixture.Controller.Tick(fixture.Snapshot(20f, navigationReady: false), 10f);
+            Assert.That(fixture.Navigation.SafeStopCalls, Is.EqualTo(safeStopsBeforeClosedGateTick));
+            fixture.Gate.IsOpen = true;
 
             int safeStopsBeforeResumeFailure = fixture.Navigation.SafeStopCalls;
+            int patrolCallsBeforeResumeFailure = fixture.Navigation.PatrolCalls;
             fixture.Navigation.ResumeResult = false;
             Assert.That(fixture.Controller.TryRestore(position, rotation, 60), Is.False);
             Assert.That(fixture.Navigation.SafeStopCalls, Is.EqualTo(safeStopsBeforeResumeFailure + 1));
+            Assert.That(fixture.Navigation.PatrolCalls, Is.EqualTo(patrolCallsBeforeResumeFailure));
+
+            fixture.Navigation.ResumeResult = true;
+            fixture.Navigation.PatrolResult = false;
+            var failedPosition = new EnemyPosition(12f, 1f, -6f);
+            int safeStopsBeforePatrolFailure = fixture.Navigation.SafeStopCalls;
+            Assert.That(fixture.Controller.TryRestore(failedPosition, rotation, 60), Is.False);
+            Assert.That(fixture.Navigation.SafeStopCalls, Is.EqualTo(safeStopsBeforePatrolFailure + 1));
+            Assert.That(fixture.Controller.Home, Is.EqualTo(position));
+            Assert.That(fixture.Controller.CurrentHealth, Is.EqualTo(70));
         }
 
         [Test]
@@ -137,9 +159,17 @@ namespace Rpg.Tests.EditMode.Controllers
         private sealed class NavigationFake : IEnemyNavigationPort
         {
             public int SafeStopCalls { get; private set; }
+            public int PatrolCalls { get; private set; }
+            public EnemyPosition LastPatrolHome { get; private set; }
             public bool WarpResult { get; set; } = true;
             public bool ResumeResult { get; set; } = true;
-            public bool TrySetPatrolDestination(EnemyPosition home, float radius) => true;
+            public bool PatrolResult { get; set; } = true;
+            public bool TrySetPatrolDestination(EnemyPosition home, float radius)
+            {
+                PatrolCalls++;
+                LastPatrolHome = home;
+                return PatrolResult;
+            }
             public bool TrySetDestination(EnemyPosition destination) => true;
             public bool TrySetStopped(bool stopped) => stopped || ResumeResult;
             public bool TryPrepareWarp(EnemyPosition position, EnemyRotation rotation, out EnemyPosition preparedPosition)

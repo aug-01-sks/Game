@@ -103,6 +103,8 @@ namespace Rpg.Tests.PlayMode
                 Enemy restoredEnemy = UnityEngine.Object.FindObjectOfType<Enemy>();
                 Assert.That(restoredPlayer, Is.Not.Null);
                 Assert.That(restoredEnemy, Is.Not.Null);
+                NavMeshAgent restoredEnemyAgent = restoredEnemy.GetComponent<NavMeshAgent>();
+                Assert.That(restoredEnemyAgent, Is.Not.Null);
                 Assert.That(restoredPlayer.CurrentHealth, Is.EqualTo(expectedPlayerHealth));
                 Assert.That(restoredEnemy.CurrentHealth, Is.EqualTo(expectedEnemyHealth));
                 Assert.That(
@@ -115,6 +117,17 @@ namespace Rpg.Tests.PlayMode
                     Is.LessThan(0.25f));
                 Assert.That(restoredPlayer.GetComponent<Rigidbody>().velocity, Is.EqualTo(Vector3.zero));
                 Assert.That(ApplicationBootstrap.Ensure().RuntimeGate.IsOpen, Is.True);
+                var restoredNavigation = new EnemyNavigationAdapter(
+                    restoredEnemyAgent,
+                    restoredEnemy.transform);
+                Assert.That(
+                    restoredNavigation.TryReadPath(
+                        out bool pathPending,
+                        out float remainingDistance,
+                        out _),
+                    Is.True,
+                    "Continue must restore a readable NavMesh path before AI is enabled.");
+                Assert.That(pathPending || !float.IsInfinity(remainingDistance), Is.True);
             }
             finally
             {
@@ -152,12 +165,30 @@ namespace Rpg.Tests.PlayMode
             Assert.That(Vector3.Distance(agent.transform.position, preparedVector), Is.LessThan(0.01f));
             Assert.That(Vector3.Distance(agent.transform.position, before), Is.GreaterThan(0.05f));
             Assert.That(Quaternion.Angle(agent.transform.rotation, rotation), Is.LessThan(0.1f));
+        }
 
-            Assert.That(navigation.TrySetDestination(new EnemyPosition(before.x, before.y, before.z)), Is.True);
+        [UnityTest]
+        public IEnumerator PatrolDestinationResumesStoppedAgent()
+        {
+            yield return LoadBattle();
+            NavMeshAgent agent = UnityEngine.Object.FindObjectOfType<NavMeshAgent>();
+            Assert.That(agent, Is.Not.Null);
+            Assert.That(agent.isOnNavMesh, Is.True);
+            var navigation = new EnemyNavigationAdapter(agent, agent.transform);
+            Vector3 home = agent.transform.position;
+
+            navigation.EnterSafeState();
+            Assert.That(agent.isStopped, Is.True);
+            Assert.That(
+                navigation.TrySetPatrolDestination(
+                    new EnemyPosition(home.x, home.y, home.z),
+                    8f),
+                Is.True);
+            Assert.That(agent.isStopped, Is.False);
             Assert.That(
                 navigation.TryReadPath(out bool pathPending, out float remainingDistance, out _),
                 Is.True,
-                "A pending NavMesh path with an unknown remaining distance must stay readable.");
+                "A patrol destination must leave a readable path after resuming a stopped agent.");
             Assert.That(pathPending || !float.IsInfinity(remainingDistance), Is.True);
         }
 
