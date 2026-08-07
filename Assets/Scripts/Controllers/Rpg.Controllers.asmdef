@@ -1,0 +1,17 @@
+{
+    "name": "Rpg.Controllers",
+    "rootNamespace": "Rpg.Controllers",
+    "references": [
+        "GUID:bf2f868dd990492bae4cbc1122e19121",
+        "GUID:116f863acacb4a829a0f878128096dc9"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": true
+}

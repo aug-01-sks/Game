@@ -1,0 +1,16 @@
+{
+    "name": "Rpg.Views",
+    "rootNamespace": "Rpg.Views",
+    "references": [
+        "GUID:bf2f868dd990492bae4cbc1122e19121"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

@@ -1,0 +1,24 @@
+{
+    "name": "Rpg.Tests.PlayMode",
+    "rootNamespace": "Rpg.Tests.PlayMode",
+    "references": [
+        "GUID:bf2f868dd990492bae4cbc1122e19121",
+        "GUID:116f863acacb4a829a0f878128096dc9",
+        "GUID:5fd6767f5ead49009eeb7b2f66b33642",
+        "GUID:d73fd73baacf4dc499bf702873c59525",
+        "GUID:b6f8a60e73344399afd46229fd02c52b",
+        "GUID:24d3d18cf6ed40fa81b910df488b1a72"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false,
+    "optionalUnityReferences": [
+        "TestAssemblies"
+    ]
+}

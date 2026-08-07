@@ -1,0 +1,16 @@
+{
+    "name": "Rpg.Models",
+    "rootNamespace": "Rpg.Models",
+    "references": [
+        "GUID:bf2f868dd990492bae4cbc1122e19121"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": true
+}

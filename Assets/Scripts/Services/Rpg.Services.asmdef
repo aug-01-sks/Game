@@ -1,0 +1,18 @@
+{
+    "name": "Rpg.Services",
+    "rootNamespace": "Rpg.Services",
+    "references": [
+        "GUID:bf2f868dd990492bae4cbc1122e19121",
+        "GUID:116f863acacb4a829a0f878128096dc9",
+        "GUID:c90bf82f935f409a91cd3f681b5f1eb1"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}
