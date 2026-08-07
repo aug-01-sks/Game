@@ -60,6 +60,7 @@ New-Item -ItemType Directory -Path $resolvedResultsDirectory -Force | Out-Null
 
 $resultPath = Join-Path $resolvedResultsDirectory "$Platform-results.xml"
 $logPath = Join-Path $resolvedResultsDirectory "$Platform.log"
+$expectedAssemblyName = Get-ExpectedUnityTestAssemblyName -Platform $Platform
 foreach ($stalePath in @($resultPath, $logPath)) {
     if (Test-Path -LiteralPath $stalePath -PathType Leaf) {
         Remove-Item -LiteralPath $stalePath -Force
@@ -69,10 +70,10 @@ foreach ($stalePath in @($resultPath, $logPath)) {
 $unityArguments = @(
     "-batchmode",
     "-nographics",
-    "-quit",
     "-projectPath", $resolvedProjectPath,
     "-runTests",
     "-testPlatform", $Platform,
+    "-assemblyNames", $expectedAssemblyName,
     "-testResults", $resultPath,
     "-logFile", $logPath
 )
@@ -121,6 +122,13 @@ catch {
     Stop-UnityTestRun "Unsupported NUnit XML root in $resultPath" 17
 }
 
+try {
+    $assemblySummary = Get-UnityTestAssemblySummary $resultXml $expectedAssemblyName
+}
+catch {
+    Stop-UnityTestRun "$($_.Exception.Message). See $resultPath" 19
+}
+
 if ($summary.Failed -ne 0 -or -not $summary.ResultAccepted -or $summary.Inconclusive -ne 0) {
     Stop-UnityTestRun "Unity $Platform tests failed: failed=$($summary.Failed), inconclusive=$($summary.Inconclusive). See $resultPath and $logPath" 18
 }
@@ -129,11 +137,15 @@ if ($summary.Total -le 0 -or $summary.Passed -le 0) {
     Stop-UnityTestRun "Unity reported zero passing $Platform tests; tests may be undiscovered, skipped, or inconclusive." 19
 }
 
+if (-not (Test-UnityTestResultSummary $assemblySummary)) {
+    Stop-UnityTestRun "Unity did not run passing tests from expected assembly ${expectedAssemblyName}: total=$($assemblySummary.Total), passed=$($assemblySummary.Passed), failed=$($assemblySummary.Failed), inconclusive=$($assemblySummary.Inconclusive), skipped=$($assemblySummary.Skipped)." 19
+}
+
 if ($unityExitCode -ne 0) {
     Stop-UnityTestRun "Unity exited with code $unityExitCode despite producing results. See $resultPath and $logPath" 20
 }
 
-Write-Host "Unity $Platform tests passed: total=$($summary.Total), passed=$($summary.Passed), skipped=$($summary.Skipped), failed=0"
+Write-Host "Unity $Platform tests passed in ${expectedAssemblyName}: total=$($assemblySummary.Total), passed=$($assemblySummary.Passed), skipped=$($assemblySummary.Skipped), failed=0"
 Write-Host "Results: $resultPath"
 Write-Host "Log: $logPath"
 exit 0
